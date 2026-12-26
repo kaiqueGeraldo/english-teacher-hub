@@ -22,7 +22,21 @@ export type Operacao =
   | { tipo: "nova"; data: string; horario: Horario; fixa: boolean }
   | { tipo: "aula"; aula: Aula }
   | { tipo: "regra"; regra: Regra };
+export const categorias = ["Speaking", "Listening", "Grammar", "Vocabulary", "Pronunciation"] as const;
+export type Plano = { tema: string; materiais: string | null; tarefa: string | null };
+export type Registro = { resumo: string; avancos: string | null; dificuldades: string | null;
+  categorias: (typeof categorias)[number][] };
+export type Detalhe = Aula & { id: string | null; planejamento: Plano | null; registro: Registro | null;
+  remarcadaDeId: string | null; destinoId: string | null };
+export type Perfil = { aluno: import("./aluno").Aluno; revisao: number; proximaAula: Detalhe | null;
+  ultimasDificuldades: { data: string; dificuldades: string; categorias: Registro["categorias"] }[];
+  recorrencias: Regra[] };
+export type Historico = { itens: Detalhe[]; page: number; size: number; total: number };
+export type Livres = { revisao: number; inicio: string; dias: { data: string; faixas: Horario[] }[]; texto: string };
+
 export type Pedido =
+  | { rota: `sessoes/${string}/planejamento`; dados: Plano }
+  | { rota: `sessoes/${string}/registro`; dados: Registro }
   | { rota: "grades" | `grades/${string}`; dados: Omit<Grade, "id"> }
   | { rota: "recorrencias"; dados: Omit<Regra, "id"> }
   | { rota: `recorrencias/${string}/alteracoes`; dados: Horario & { diaSemana: number; efetivaEm: string } }

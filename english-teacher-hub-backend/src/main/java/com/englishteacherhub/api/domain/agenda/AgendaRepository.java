@@ -1,5 +1,6 @@
 package com.englishteacherhub.api.domain.agenda;
 
+import com.englishteacherhub.api.domain.aluno.Aluno;
 import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -63,5 +64,47 @@ public class AgendaRepository {
         if (desde != null) consulta.setParameter("dia", desde.toLocalDate())
                 .setParameter("hora", desde.toLocalTime()).setParameter("estado", Estado.AGENDADA);
         return !consulta.getResultList().isEmpty();
+    }
+
+    public void remover(Object entidade) { em.remove(entidade); }
+
+    public Map<UUID, Aluno> alunos(Set<UUID> ids) {
+        var mapa = new HashMap<UUID, Aluno>();
+        if (!ids.isEmpty())
+            em.createQuery("from Aluno where id in :ids", Aluno.class)
+                    .setParameter("ids", ids).getResultList().forEach(a -> mapa.put(a.getId(), a));
+        return mapa;
+    }
+
+    public List<Sessao> futuras(UUID aluno, LocalDateTime agora) {
+        return em.createQuery("""
+                from Sessao where alunoId = :id and (data > :dia or (data = :dia and inicio > :hora))
+                order by data, inicio
+                """, Sessao.class).setParameter("id", aluno).setParameter("dia", agora.toLocalDate())
+                .setParameter("hora", agora.toLocalTime()).getResultList();
+    }
+
+    public List<Sessao> comDificuldade(UUID aluno) {
+        return em.createQuery("""
+                select s from Sessao s join Registro r on r.sessaoId = s.id
+                where s.alunoId = :id and r.dificuldades is not null
+                order by s.data desc, s.inicio desc
+                """, Sessao.class).setParameter("id", aluno).setMaxResults(3).getResultList();
+    }
+
+    public Map<UUID, Registro> registros(Collection<UUID> ids) {
+        var mapa = new HashMap<UUID, Registro>();
+        if (!ids.isEmpty())
+            em.createQuery("from Registro r left join fetch r.categorias where r.sessaoId in :ids", Registro.class)
+                    .setParameter("ids", ids).getResultList().forEach(r -> mapa.put(r.getSessaoId(), r));
+        return mapa;
+    }
+
+    public Map<UUID, Planejamento> planos(Collection<UUID> ids) {
+        var mapa = new HashMap<UUID, Planejamento>();
+        if (!ids.isEmpty())
+            em.createQuery("from Planejamento where sessaoId in :ids", Planejamento.class)
+                    .setParameter("ids", ids).getResultList().forEach(p -> mapa.put(p.getSessaoId(), p));
+        return mapa;
     }
 }

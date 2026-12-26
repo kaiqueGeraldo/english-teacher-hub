@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { useState } from "react";
 import { useAlunos } from "@/hooks/useAlunos";
@@ -72,7 +73,7 @@ function Linha({ aluno, abrir }: { aluno: Aluno; abrir: (acao: Acao) => void }) 
   return <tr>
     <td><div className="flex items-center gap-3">
       <span aria-hidden className="avatar" style={{ backgroundColor: aluno.cor + "24", borderColor: aluno.cor }}>{iniciais(aluno.nome)}</span>
-      <strong>{aluno.nome}</strong>
+      <Link className="underline" href={"/alunos/" + aluno.id}><strong>{aluno.nome}</strong></Link>
     </div></td>
     <td className="muted"><div>{aluno.email}</div><div>{aluno.whatsapp}</div></td>
     <td><span className="nivel">{aluno.nivel}</span></td>

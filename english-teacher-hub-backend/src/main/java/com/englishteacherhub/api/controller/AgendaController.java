@@ -67,4 +67,17 @@ public class AgendaController {
     public Remarcacao remarcar(@PathVariable String ref, @Valid @RequestBody Destino dados) {
         return sessoes.remarcar(ref, dados);
     }
+
+    @GetMapping("/agenda/livres")
+    public Livres livres(@RequestParam LocalDate inicio) { return sessoes.livres(inicio); }
+
+    @PutMapping("/sessoes/{ref}/planejamento")
+    public Detalhe planejar(@PathVariable String ref, @Valid @RequestBody Preparacao dados) {
+        return sessoes.planejar(ref, dados);
+    }
+
+    @PutMapping("/sessoes/{ref}/registro")
+    public Detalhe registrar(@PathVariable String ref, @Valid @RequestBody Conclusao dados) {
+        return sessoes.registrar(ref, dados);
+    }
 }

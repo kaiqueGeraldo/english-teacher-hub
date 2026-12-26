@@ -1,6 +1,6 @@
 # Plano de execução
 
-Fatia 1 validada localmente. Fatia 2 autorizada. Aguardar novo aceite antes da Fatia 3.
+Fatias 1 e 2 validadas localmente. Fatia 3 autorizada. Aguardar aceite antes do polimento.
 
 JWT de 24 horas. Apenas avulsas e remarcações pontuais podem ocupar INTERVALO ou BLOQUEADO com confirmação explícita e `permitirForaDaGrade: true`. Recorrências exigem LIVRE. Nunca permitir sobreposição. Remarcação para hoje ou dia posterior, inclusive em horário já passado hoje, com destino diferente da origem.
 
@@ -47,6 +47,14 @@ O fluxo de CI em Linux inclui as etapas integradas. A execução do CI remoto n�
 - Backend adiciona planejamento, registro, histórico paginado, dificuldades recentes e exportação derivada da mesma grade.
 - Frontend abre o perfil pela aula com próxima aula e últimos pontos de reforço no topo. Editar plano e concluir aula no painel lateral. Adicionar ação “Copiar horários livres da semana” e confirmação acessível.
 - QA testa plano transferido ao remarcar, proteção de plano ao alterar fixo, registro corrigido sem duplicar aula, inativação protegida e resumo consultável em menos de um minuto. Conferir texto sem nomes, blocos contíguos unidos, horários passados excluídos e semana sem vagas.
+
+### Verificações da Fatia 3 em 26/12/2026
+
+- JDK 21 isolado e Maven offline com seleção explícita de DadosAlunoTest, JwtServiceTest, FatiaUmMvcTest, CalendarioTest e AcompanhamentoTest. Passaram 15 testes unitários e MVC. Compilados também os quatro novos cenários de integração no grupo FatiaTres de FatiaDoisIntegracaoTest.
+- Auditoria estática. V1 intacta. Na V2, Sessao mantém id UUID PK, aluno_id UUID FK obrigatório, data DATE, inicio e fim TIME e status VARCHAR(10) obrigatórios. recorrencia_id e remarcada_de_id são FKs UUID opcionais. Unicidade em (recorrencia_id, data) e em remarcada_de_id. A alteração da entidade só adiciona comportamento.
+- Na V3, Planejamento e Registro usam sessao_id UUID como PK e FK obrigatória para sessao. Os campos TEXT obrigatórios são tema e resumo. materiais, tarefa, avancos e dificuldades aceitam null. O conjunto de categorias usa registro_categoria com sessao_id UUID FK para registro e categoria VARCHAR(13), ambos obrigatórios, PK composta e CHECK dos cinco valores. As FKs escalares são impostas pelas migrations.
+- Node 24. Passaram npm run lint, npm run typecheck, npm test (21 testes), npm run build e git diff --check. CI atualizado para três migrations e a massa opt-in. O script de demonstração só insere a agenda com os exemplos se ainda não existir grade.
+- Por solicitação do responsável, sem Docker ou Testcontainers nesta sessão. Pendentes aplicação da V3, Hibernate validate, consultas e transações em PostgreSQL 17, carga de demonstração, inicialização e Playwright integrado em desktop e celular. O cenário novo cobre correção, navegação e consulta do perfil. O tempo de leitura ainda precisa de validação humana.
 
 ## Verificação de entrega
 

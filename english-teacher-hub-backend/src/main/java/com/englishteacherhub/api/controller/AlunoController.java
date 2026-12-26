@@ -2,6 +2,8 @@ package com.englishteacherhub.api.controller;
 
 import com.englishteacherhub.api.domain.aluno.*;
 import com.englishteacherhub.api.service.aluno.AlunoService;
+import com.englishteacherhub.api.domain.agenda.DadosAgenda.*;
+import com.englishteacherhub.api.service.agenda.PerfilService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -15,6 +17,16 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class AlunoController {
     private final AlunoService alunos;
+    private final PerfilService perfis;
+
+    @GetMapping("/{id}/perfil")
+    public Perfil perfil(@PathVariable UUID id) { return perfis.perfil(id); }
+
+    @GetMapping("/{id}/historico")
+    public Historico historico(@PathVariable UUID id, @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return perfis.historico(id, page, size);
+    }
 
     @GetMapping
     public AlunoService.Pagina listar(

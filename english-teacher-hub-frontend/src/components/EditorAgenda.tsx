@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { brasileira, deslocar, diaISO, dias, domingo } from "@/lib/datas";
-import { enviar } from "@/services/agenda";
+import Link from "next/link";
+import { Acompanhamento } from "./Acompanhamento";
+import { consultarAula, enviar } from "@/services/agenda";
 import { ErroApi, mensagem } from "@/services/api";
-import type { Operacao, Painel, Pedido } from "@/types/agenda";
+import { categorias, type Detalhe, type Operacao, type Painel, type Pedido } from "@/types/agenda";
 import { Disponibilidade, Horas, proposta } from "./Disponibilidade";
 
 type Props = {
   op: Operacao; painel: Painel; fechar: (data?: string) => void; atualizar: () => Promise<boolean>;
 };
 const titulos = {
+  planejar: "Planejamento", registrar: "Registro da aula",
   avulsa: "Aula avulsa", fixa: "Novo horário fixo", grade: "Disponibilidade semanal",
   remarcar: "Remarcar aula", cancelar: "Cancelar aula", alterar: "Alterar horário fixo", encerrar: "Encerrar horário fixo",
 };
@@ -26,7 +29,7 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
   const regra = op.tipo === "regra" ? op.regra : regras.find(r => r.id === aula?.recorrenciaId);
   const [modo, setModo] = useState<keyof typeof titulos>(
     op.tipo === "grade" ? "grade" : op.tipo === "regra" ? "alterar" :
-    op.tipo === "aula" ? "remarcar" : op.fixa ? "fixa" : "avulsa");
+    op.tipo === "aula" ? (aula?.status === "REALIZADA" ? "registrar" : "planejar") : op.fixa ? "fixa" : "avulsa");
   const [grade, setGrade] = useState(op.tipo === "grade" ? op.grade : proposta(semana.inicio));
   const [alunoId, setAluno] = useState("");
   const [data, setData] = useState(op.tipo === "nova" ? op.data : aula?.data ?? semana.hoje);
@@ -40,6 +43,27 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
   const [ocupado, setOcupado] = useState(false);
   const [revisado, setRevisado] = useState(false);
   const [permitir, setPermitir] = useState(false);
+  const [leitura, setLeitura] = useState<{ revisao: number; sessao: Detalhe }>();
+  const detalhe = leitura?.sessao;
+  const aguardando = !!aula && leitura?.revisao !== semana.revisao;
+  const ref = aula?.ref;
+  useEffect(() => {
+    if (!ref) return;
+    const controle = new AbortController();
+    consultarAula(ref, controle.signal).then(res => {
+      if (controle.signal.aborted) return;
+      if (res.revisao !== semana.revisao) {
+        setErro(new ErroApi("VERSAO_DESATUALIZADA", "A aula mudou. Atualize a agenda."));
+      } else if (res.sessao.status !== aula?.status) {
+        setErro(new ErroApi("VERSAO_DESATUALIZADA", "O estado da aula mudou. Feche e abra novamente a aula."));
+      } else setLeitura(res);
+    }).catch(e => {
+      if (!controle.signal.aborted) setErro(new ErroApi("LEITURA", mensagem(e)));
+    });
+    return () => controle.abort();
+  }, [ref, aula?.status, semana.revisao]);
+  const acompanhamento = modo === "planejar" || modo === "registrar";
+  const agendada = (detalhe ?? aula)?.status === "AGENDADA";
   const pontual = modo === "remarcar" || modo === "avulsa";
   const fixo = modo === "fixa" || modo === "alterar";
   const antigo = erro?.codigo === "VERSAO_DESATUALIZADA";
@@ -51,9 +75,17 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
     if (!antigo) setErro(undefined);
   }
 
-  function pedido(): Pedido {
+  function pedido(form: FormData): Pedido {
+    const campo = (nome: string) => String(form.get(nome) ?? "").trim();
     const destino = { ...horario, data, permitirForaDaGrade: !!excecao && permitir };
     switch (modo) {
+      case "planejar": return { rota: `sessoes/${aula!.ref}/planejamento`, dados: {
+        tema: campo("tema"), materiais: campo("materiais") || null, tarefa: campo("tarefa") || null,
+      } };
+      case "registrar": return { rota: `sessoes/${aula!.ref}/registro`, dados: {
+        resumo: campo("resumo"), avancos: campo("avancos") || null, dificuldades: campo("dificuldades") || null,
+        categorias: categorias.filter(c => form.getAll("categorias").includes(c)),
+      } };
       case "grade": {
         const { id, ...dados } = grade;
         return { rota: id ? `grades/${id}` : "grades", dados };
@@ -70,13 +102,13 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
     }
   }
 
-  async function salvar(e: FormEvent) {
+  async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (ocupado || antigo) return;
+    if (ocupado || antigo || aguardando) return;
     setOcupado(true);
     try {
-      await enviar(pedido(), semana.revisao);
-      fechar(modo === "grade" ? grade.vigenteDesde : modo === "cancelar" ? semana.inicio :
+      await enviar(pedido(new FormData(e.currentTarget)), semana.revisao);
+      fechar(acompanhamento ? aula!.data : modo === "grade" ? grade.vigenteDesde : modo === "cancelar" ? semana.inicio :
         modo === "alterar" || modo === "encerrar" ? corte : data);
     } catch (e) {
       setErro(e instanceof ErroApi ? e : new ErroApi("REDE", mensagem(e)));
@@ -99,7 +131,7 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
     <button type="button" className={modo === valor ? "primario" : "neutro"} aria-pressed={modo === valor}
       onClick={() => { limpar(); setModo(valor); }}>{texto}</button>;
 
-  return <dialog ref={janela} aria-labelledby="editor-titulo" onCancel={e => {
+  return <dialog className={aula ? "painel-aula" : undefined} ref={janela} aria-labelledby="editor-titulo" onCancel={e => {
     e.preventDefault();
     if (!ocupado) fechar();
   }}>
@@ -111,14 +143,24 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
         </div>
         {aula && <>
           <p><strong>{aula.nome}</strong> · {brasileira(aula.data)} · {aula.inicio} – {aula.fim}</p>
-          <strong>Só esta aula</strong>
-          <div className="acoes">{escolha("remarcar", "Remarcar")}{escolha("cancelar", "Cancelar aula")}</div>
+          <Link href={"/alunos/" + aula.alunoId} className="underline">Perfil do aluno</Link>
+          {agendada && <strong>Só esta aula</strong>}
+          <div className="acoes">
+            {agendada && escolha("planejar", "Planejar")}
+            {escolha("registrar", agendada ? "Registrar aula" : "Corrigir registro")}
+            {agendada && escolha("remarcar", "Remarcar")}
+            {agendada && escolha("cancelar", "Cancelar aula")}
+          </div>
         </>}
-        {regra && <>
+        {regra && (!aula || agendada) && <>
           <strong>Horário fixo · {dias[regra.diaSemana % 7]} · {regra.inicio} – {regra.fim}</strong>
           <div className="acoes">{escolha("alterar", "Alterar horário fixo a partir de…")}
             {escolha("encerrar", "Encerrar fixo")}</div>
         </>}
+        {detalhe && <Acompanhamento aula={detalhe} modo={modo} />}
+        {acompanhamento && !detalhe && !erro && <p role="status">Carregando aula…</p>}
+        {acompanhamento && modo === "registrar" && agendada &&
+          <p className="muted">Disponível a partir do início da aula, no horário de São Paulo.</p>}
         {op.tipo === "nova" && <>
           <div className="acoes">{escolha("avulsa", "Avulsa")}{escolha("fixa", "Toda semana")}</div>
           <label>Aluno<select value={alunoId} required onChange={e => { limpar(); setAluno(e.target.value); }}>
@@ -152,8 +194,9 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
           Confirmo o uso de intervalo ou horário bloqueado só para esta aula.</label>}
         {revisado && <p role="status">Agenda atualizada. Confira os dados antes de confirmar novamente.</p>}
         <button className={modo === "cancelar" || modo === "encerrar" ? "perigo" : "primario"}
-          disabled={antigo || (excecao && !permitir)} type="submit">
-          {modo === "cancelar" ? "Confirmar cancelamento" : modo === "encerrar" ? "Confirmar encerramento" : "Salvar"}
+          disabled={antigo || aguardando || (acompanhamento && (!detalhe || (modo === "planejar" && !agendada))) || (excecao && !permitir)} type="submit">
+          {modo === "planejar" ? "Salvar planejamento" : modo === "registrar" ?
+            (agendada ? "Concluir aula" : "Salvar correção") : modo === "cancelar" ? "Confirmar cancelamento" : modo === "encerrar" ? "Confirmar encerramento" : "Salvar"}
         </button>
       </fieldset>
     </form>

@@ -1,5 +1,5 @@
 import { api, ErroApi } from "./api";
-import type { Grade, Painel, Pedido, Regra, Semana } from "@/types/agenda";
+import type { Detalhe, Perfil, Historico, Livres, Grade, Painel, Pedido, Regra, Semana } from "@/types/agenda";
 import type { Pagina } from "@/types/aluno";
 
 type Lista<T> = { revisao: number; itens: T[] };
@@ -26,5 +26,13 @@ export async function carregar(inicio: string, signal: AbortSignal): Promise<Pai
 }
 
 export function enviar({ rota, dados }: Pedido, revisao: number) {
-  return api<{ revisao: number }>(rota, rota.startsWith("grades/") ? "PUT" : "POST", { ...dados, revisao });
+  return api<{ revisao: number }>(rota, rota.startsWith("grades/") || /\/(planejamento|registro)$/.test(rota) ? "PUT" : "POST", { ...dados, revisao });
 }
+
+export const consultarAula = (ref: string, signal: AbortSignal) =>
+  api<{ revisao: number; sessao: Detalhe }>("sessoes/" + ref, "GET", undefined, signal);
+export const perfil = (id: string, signal: AbortSignal) =>
+  api<Perfil>("alunos/" + id + "/perfil", "GET", undefined, signal);
+export const historico = (id: string, page: number, signal: AbortSignal) =>
+  api<Historico>("alunos/" + id + "/historico?page=" + page + "&size=10", "GET", undefined, signal);
+export const livres = (inicio: string) => api<Livres>("agenda/livres?inicio=" + inicio);

@@ -63,7 +63,7 @@ class FatiaDoisIntegracaoTest {
     }
 
     @BeforeEach void preparar() {
-        jdbc.execute("truncate table sessao, recorrencia, faixa, grade, aluno");
+        jdbc.execute("truncate table registro_categoria, registro, planejamento, sessao, recorrencia, faixa, grade, aluno");
         aluno = alunos.criar(dados("Teste", StatusAluno.ATIVO, null)).getId();
         grades.salvar(null, grade(domingo, 21));
     }
@@ -217,5 +217,97 @@ class FatiaDoisIntegracaoTest {
         avulsa(segunda.plusWeeks(120), 19, 21, false);
         recusar("INDISPONIVEL", () -> grades.salvar(null, grade(segunda.minusDays(1), 20)));
         assertEquals(1, grades.listar().itens().size());
+    }
+
+    @Nested
+    class FatiaTres {
+        @Autowired PerfilService perfis;
+
+        Conclusao registro(String dificuldade) {
+            return new Conclusao(rev(), "Resumo", "Progresso", dificuldade, List.of(Categoria.Speaking));
+        }
+
+        @Test void planoProtegidoTransferidoEInativacao() {
+            var regra = fixo(1, 8);
+            var ref = "r_" + regra.getId() + "_" + segunda;
+            var antes = rev();
+            var salva = sessoes.planejar(ref, new Preparacao(antes, "Tema", "Livro", null));
+            assertEquals(antes + 1, salva.revisao());
+            assertNotNull(salva.sessao().id());
+            recusar("VERSAO_DESATUALIZADA", () -> sessoes.planejar(ref, new Preparacao(antes, "Outro", null, null)));
+            recusar("PLANO_PENDENTE", () -> regras.alterar(regra.getId(), new Alteracao(rev(), segunda, 3, h(9), h(10))));
+            recusar("PLANO_PENDENTE", () -> regras.encerrar(regra.getId(), new Corte(rev(), segunda)));
+            recusar("DADOS_INVALIDOS", () -> sessoes.registrar(ref, registro(null)));
+            var mudou = sessoes.remarcar(ref, new Destino(rev(), segunda, h(10), h(11), false));
+            assertNull(sessoes.consultar(ref).sessao().planejamento());
+            assertEquals(salva.sessao().planejamento(), sessoes.consultar(mudou.destino().ref()).sessao().planejamento());
+            recusar("ESTADO_INVALIDO", () -> sessoes.registrar(ref, registro(null)));
+            regras.encerrar(regra.getId(), new Corte(rev(), segunda));
+            recusar("ALUNO_VINCULADO", () -> alunos.atualizar(aluno, dados("Teste", StatusAluno.INATIVO, 0L)));
+            sessoes.cancelar(mudou.destino().ref(), new Revisao(rev()));
+            recusar("ESTADO_INVALIDO", () -> sessoes.registrar(mudou.destino().ref(), registro(null)));
+        }
+
+        @Test void corrigeRaizECombinaHistoricoComPendentes() {
+            jdbc.update("update grade set vigente_desde = ?", domingo.minusWeeks(6));
+            var regra = regras.criar(new Fixo(rev(), aluno, 1, domingo.minusWeeks(6), null, h(8), h(9))).recorrencia();
+            String prefixo = "r_" + regra.getId() + "_";
+            var data = domingo.minusWeeks(1).plusDays(1);
+            for (int i = 1; i <= 4; i++)
+                sessoes.registrar(prefixo + data.minusWeeks(i), registro("Item " + i));
+            String ref = prefixo + data;
+            recusar("DADOS_INVALIDOS", () -> sessoes.registrar(ref, new Conclusao(rev(), "Teste", null, null,
+                    List.of(Categoria.Grammar, Categoria.Grammar))));
+            var aula = sessoes.registrar(ref, registro("Inicial")).sessao();
+            var corrigida = sessoes.registrar(ref, new Conclusao(rev(), "Correção", null, " ",
+                    List.of(Categoria.Grammar, Categoria.Listening))).sessao();
+            assertEquals(aula.id(), corrigida.id());
+            assertEquals(Estado.REALIZADA, corrigida.status());
+            assertEquals(2, sessoes.consultar(ref).sessao().registro().categorias().size());
+            assertEquals(5, jdbc.queryForObject("select count(*) from sessao", Integer.class));
+            recusar("ESTADO_INVALIDO", () -> sessoes.planejar(ref, new Preparacao(rev(), "Tema", null, null)));
+            var proxima = perfis.perfil(aluno).proximaAula();
+            sessoes.planejar(proxima.ref(), new Preparacao(rev(), "Tema", null, null));
+            var perfil = perfis.perfil(aluno);
+            assertEquals("Tema", perfil.proximaAula().planejamento().tema());
+            assertEquals(List.of("Item 1", "Item 2", "Item 3"),
+                    perfil.ultimasDificuldades().stream().map(Reforco::dificuldades).toList());
+            assertEquals(List.of(Categoria.Speaking), perfil.ultimasDificuldades().getFirst().categorias());
+            var pagina = perfis.historico(aluno, 0, 3);
+            assertTrue(pagina.total() == 6 || pagina.total() == 7);
+            assertEquals(3, pagina.itens().size());
+            assertTrue(pagina.itens().stream().anyMatch(a -> a.ref().equals(ref) && a.registro().equals(corrigida.registro())));
+            var ultima = perfis.historico(aluno, (int) pagina.total() - 1, 1).itens().getFirst();
+            assertNull(ultima.id());
+            assertEquals(data.minusWeeks(5), ultima.data());
+            assertTrue(perfis.historico(aluno, 10, 1).itens().isEmpty());
+        }
+
+        @Test void terminaisSuprimemProjecoesNoHistorico() {
+            jdbc.update("update grade set vigente_desde = ?", domingo.minusWeeks(2));
+            var regra = regras.criar(new Fixo(rev(), aluno, 1, domingo.minusWeeks(2), domingo, h(8), h(9))).recorrencia();
+            String prefixo = "r_" + regra.getId() + "_";
+            sessoes.cancelar(prefixo + domingo.minusDays(13), new Revisao(rev()));
+            var destino = sessoes.remarcar(prefixo + domingo.minusDays(6),
+                    new Destino(rev(), segunda, h(9), h(10), false)).destino();
+            var pagina = perfis.historico(aluno, 0, 20);
+            assertEquals(2, pagina.total());
+            assertEquals(destino.id(), pagina.itens().getFirst().destinoId());
+            assertEquals(Estado.CANCELADA, pagina.itens().getLast().status());
+            assertEquals(destino.id(), perfis.perfil(aluno).proximaAula().id());
+        }
+
+        @Test void livresDaMesmaGradeSemNomes() {
+            fixo(1, 9);
+            avulsa(segunda, 12, 14, false);
+            var livres = sessoes.livres(segunda.minusDays(1));
+            assertEquals(List.of(new Vaga(h(7), h(9)), new Vaga(h(10), h(11)), new Vaga(h(14), h(21))),
+                    livres.dias().getFirst().faixas());
+            assertFalse(livres.texto().contains("Teste"));
+            grades.salvar(null, new Disponibilidade(rev(), domingo.plusWeeks(3), h(7), h(21),
+                    List.of(new Trecho(1, Tipo.LIVRE, h(9), h(10)))));
+            assertTrue(sessoes.livres(domingo.plusWeeks(3)).texto().contains("Não há horários"));
+            recusar("DADOS_INVALIDOS", () -> sessoes.livres(segunda));
+        }
     }
 }

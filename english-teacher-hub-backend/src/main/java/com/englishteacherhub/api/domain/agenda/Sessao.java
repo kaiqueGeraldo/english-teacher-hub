@@ -47,6 +47,7 @@ public class Sessao {
         return recorrenciaId == null ? "s_" + id : "r_" + recorrenciaId + "_" + data;
     }
 
+    public void realizar() { status = Estado.REALIZADA; }
     public void cancelar() { status = Estado.CANCELADA; }
     public void remarcar() { status = Estado.REMARCADA; }
 }

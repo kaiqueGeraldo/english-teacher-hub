@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Settings2 } from "lucide-react";
+import { CopiarLivres } from "@/components/CopiarLivres";
 import { EditorAgenda } from "@/components/EditorAgenda";
 import { QuadroSemana } from "@/components/Semana";
 import { proposta } from "@/components/Disponibilidade";
@@ -79,6 +80,7 @@ export function Agenda() {
             Desde {brasileira(g.vigenteDesde)} · {g.inicio} – {g.fim}</button>)}
         </details>}
       </div>
+      <CopiarLivres key={inicio + semana.revisao} inicio={inicio} />
       {lendo && <p role="status">Atualizando semana…</p>}
       {!grade && <p>Nenhuma grade vigente nesta semana.</p>}
       <QuadroSemana semana={semana} abrir={abrir} />

@@ -41,7 +41,8 @@ Professor e agenda são registros únicos independentes. A data seleciona a vers
 | recorrencia | PK UUID, FK aluno_id, dia_semana, inicio, fim, desde, ate_exclusivo opcional, FK anterior_id única opcional para a versão substituída |
 | sessao | PK UUID, FK aluno_id, data, inicio, fim, status, FK recorrencia_id opcional, FK remarcada_de_id única opcional para a sessão anterior |
 | planejamento | PK e FK sessao_id, tema, materiais como texto com links, tarefa |
-| registro | PK e FK sessao_id, resumo, avancos, dificuldades, categorias como lista de valores permitidos |
+| registro | PK e FK sessao_id, resumo, avancos, dificuldades |
+| registro_categoria | PK (sessao_id, categoria), FK para registro e CHECK de valores permitidos |
 
 Um aluno possui várias regras e sessões. Cada regra possui zero ou mais sessões materializadas. Uma sessão aceita no máximo um planejamento e um registro. A sessão raiz da regra tem unicidade por (recorrencia_id, data) em **todos** os estados. Uma avulsa não tem regra. O destino de remarcação tem apenas a referência à sessão anterior e mantém o mesmo aluno. Proibir ciclos por criação de destino sempre novo. FKs restritivas evitam apagar histórico. Indexar sessões por data e por (aluno_id, data), regras por dia e vigência.
 

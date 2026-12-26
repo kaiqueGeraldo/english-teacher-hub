@@ -10,7 +10,7 @@ JWT HS256 de 24 horas, sem renovação ou revogação na v1. Cookie HttpOnly, Sa
 
 Login no Spring retorna `{token, professor: {id, email}}` e no BFF apenas `{id, email}`. ID do professor numérico. O BFF encerra a sessão com 204 mesmo após expiração. Erros de campo em `campos` como mapa de strings.
 
-Busca parcial por `nome` sem distinguir maiúsculas, ordenação por nome e id. Limites em caracteres para nome (150), email (254), whatsapp (30), objetivo (1000) e cada observação (5000). Opcionais vazios equivalem a null. Perfil e histórico ficam para fatias posteriores.
+Busca parcial por `nome` sem distinguir maiúsculas, ordenação por nome e id. Limites em caracteres para nome (150), email (254), whatsapp (30), objetivo (1000) e cada observação (5000). Opcionais vazios equivalem a null.
 
 | Método e caminho | Entrada e saída |
 | --- | --- |
@@ -54,3 +54,7 @@ Consultas de agenda incluem revisao numérica. Toda mutação desta seção rece
 Bloco contém inicio, fim, tipo (BLOQUEADO, INTERVALO, LIVRE ou AULA). AULA contém sessão resumida com ref, id opcional, alunoId, nome, cor, data, inicio, fim, status e recorrenciaId opcional. Sessão detalhada acrescenta remarcadaDeId e destinoId opcionais, plano e registro. Usar ref estável `r_{uuidDaRegra}_{YYYY-MM-DD}` para raízes recorrentes inclusive materializadas e `s_{uuidDaSessao}` para avulsas e destinos. Resolver a raiz persistida primeiro. Sem raiz validar vigência e dia antes de projetar.
 
 Permitir plano, cancelamento e remarcação em AGENDADA. Apenas avulsas e remarcações pontuais podem ocupar INTERVALO ou BLOQUEADO com confirmação explícita e `permitirForaDaGrade: true`. Recorrências exigem LIVRE. Nunca permitir sobreposição. Remarcação para hoje ou dia posterior, inclusive em horário já passado hoje, com destino diferente da origem. Sem a confirmação, responder 409 INDISPONIVEL. A exceção não amplia os limites diários da grade. Registro a partir do início da aula em AGENDADA ou REALIZADA. CANCELADA e REMARCADA são terminais. Categorias de dificuldade sem duplicatas entre Speaking, Listening, Grammar, Vocabulary e Pronunciation. Exibir links de materiais apenas com protocolo HTTP ou HTTPS. A cópia de horários usa a área de transferência local com alternativa de seleção manual.
+
+### Formatos da Fatia 3
+
+Os PUTs recebem campos no primeiro nível junto com revisao e retornam {revisao, sessao}. A sessão detalhada inclui planejamento {tema, materiais, tarefa} e registro {resumo, avancos, dificuldades, categorias}, ambos anuláveis. Categorias omitidas equivalem a []. No perfil, proximaAula é a primeira AGENDADA com início futuro, no formato detalhado. ultimasDificuldades contém {data, dificuldades, categorias}. O histórico inclui inícios até o instante atual, inclusive terminais, em ordem decrescente de data e hora. A exportação retorna {revisao, inicio, dias: [{data, faixas: [{inicio, fim}]}], texto}, omitindo dias sem vagas.

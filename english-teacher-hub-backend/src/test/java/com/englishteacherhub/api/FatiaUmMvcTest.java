@@ -38,6 +38,23 @@ class FatiaUmMvcTest {
     @MockitoBean GradeService grades;
     @MockitoBean RecorrenciaService regras;
     @MockitoBean SessaoService sessoes;
+    @MockitoBean PerfilService perfis;
+
+    @Test void validaAcompanhamento() throws Exception {
+        String bearer = "Bearer " + jwt.emitir();
+        mvc.perform(put("/sessoes/ref/planejamento").header("Authorization", bearer)
+                .contentType("application/json").content("{}")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.tema").exists()).andExpect(jsonPath("$.campos.revisao").exists());
+        mvc.perform(put("/sessoes/ref/registro").header("Authorization", bearer)
+                .contentType("application/json").content("{}")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.resumo").exists()).andExpect(jsonPath("$.campos.revisao").exists());
+        mvc.perform(put("/sessoes/ref/registro").header("Authorization", bearer)
+                .contentType("application/json").content("""
+                {"revisao":1,"resumo":"Teste","categorias":["Outra"]}
+                """)).andExpect(status().isBadRequest());
+        mvc.perform(get("/alunos/" + UUID.randomUUID() + "/historico?size=101").header("Authorization", bearer))
+                .andExpect(status().isBadRequest());
+    }
 
     @Test
     void validaRevisaoEFormatoDeHorario() throws Exception {

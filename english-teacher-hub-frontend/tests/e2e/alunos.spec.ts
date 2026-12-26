@@ -154,3 +154,26 @@ test("paginação, filtros, edição concorrente e exclusão", async ({ page }, 
   await expect(editar).toBeHidden();
   await expect.poll(async () => (await page.request.get(caminho)).status()).toBe(404);
 });
+
+test("corrige registro pela agenda e consulta reforços e plano no perfil", async ({ page }, info) => {
+  await entrar(page);
+  await page.getByRole("link", { name: "Agenda" }).click();
+  await botao(page, "Semana anterior").click();
+  const quadro = page.getByRole("region", { name: "Grade semanal" });
+  const aula = quadro.getByRole("button", { name: /Lara Nogueira/ });
+  await expect(aula).toHaveCount(1);
+  await aula.click();
+  const editor = page.getByRole("dialog");
+  const dificuldade = "Revisar perguntas · " + info.project.name;
+  await editor.getByLabel("Dificuldades", { exact: true }).fill(dificuldade);
+  await botao(page, "Salvar correção").click();
+  await expect(editor).toBeHidden();
+  await expect(page.getByText("Atualizando semana…")).toHaveCount(0);
+  await aula.click();
+  await editor.getByRole("link", { name: "Perfil do aluno" }).click();
+  await expect(page.getByRole("heading", { name: "Próxima aula" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /example.invalid\/dialogo/ })).toBeVisible();
+  await expect(page.getByText(dificuldade, { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Histórico de aulas" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

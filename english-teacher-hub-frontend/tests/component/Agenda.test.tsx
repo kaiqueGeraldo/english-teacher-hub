@@ -2,6 +2,9 @@
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Materiais } from "@/components/Acompanhamento";
+import { CopiarLivres } from "@/components/CopiarLivres";
+import { PerfilAluno } from "@/screens/PerfilAluno";
 import { EditorAgenda } from "@/components/EditorAgenda";
 import { QuadroSemana } from "@/components/Semana";
 import { proposta } from "@/components/Disponibilidade";
@@ -37,6 +40,7 @@ it("renderiza os sete dias e uma aula de três blocos com ações separadas", as
   expect(botao.style.gridRow).toContain("span 3");
   await user.click(botao);
   expect(abrir).toHaveBeenCalledWith({ tipo: "aula", aula });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ revisao: 1, sessao: aula })));
   render(<EditorAgenda op={{ tipo: "aula", aula }} painel={painel} fechar={vi.fn()} atualizar={vi.fn()} />);
   expect(screen.getByText("Só esta aula")).toBeTruthy();
   await user.click(screen.getByText(/Alterar horário fixo a partir/));
@@ -75,4 +79,82 @@ it("preserva o formulário e só reenvia após revisão manual", async () => {
   expect(enviar).toHaveBeenCalledTimes(1);
   await user.click(screen.getByText("Salvar"));
   expect(JSON.parse(enviar.mock.calls[1][1].body)).toMatchObject({ revisao: 2, alunoId: "a", fim: "10:00" });
+});
+
+it("só cria links explícitos HTTP e HTTPS nos materiais", () => {
+  render(<Materiais texto="javascript:alert(1) //teste.invalid https://a.invalid http://b.invalid data:text/plain,teste" />);
+  const links = screen.getAllByRole("link") as HTMLAnchorElement[];
+  expect(links.map(l => l.hostname)).toEqual(["a.invalid", "b.invalid"]);
+  for (const link of links) {
+    expect(link.target).toBe("_blank");
+    expect(link.rel).toBe("noopener noreferrer");
+  }
+});
+
+it("edita plano da raiz com a revisão da semana", async () => {
+  const user = userEvent.setup();
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ revisao: 1,
+    sessao: { ...aula, planejamento: { tema: "Tema", materiais: null, tarefa: null } } }))
+    .mockResolvedValueOnce(Response.json({ revisao: 2 }));
+  vi.stubGlobal("fetch", fetch);
+  const fechar = vi.fn();
+  render(<EditorAgenda op={{ tipo: "aula", aula }} painel={painel} fechar={fechar} atualizar={vi.fn()} />);
+  expect(screen.getByRole("link").getAttribute("href")).toBe("/alunos/a");
+  await user.type(await screen.findByLabelText("Tema"), " novo");
+  await user.click(screen.getByText("Salvar planejamento"));
+  expect(fetch.mock.calls[1][0]).toBe("/api/sessoes/r_teste/planejamento");
+  expect(fetch.mock.calls[1][1].method).toBe("PUT");
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({ revisao: 1, tema: "Tema novo" });
+  expect(fechar).toHaveBeenCalledWith(data);
+});
+
+it.each(["AGENDADA", "REALIZADA"] as const)("registra ou corrige aula %s com múltiplas categorias", async status => {
+  const user = userEvent.setup();
+  const sessao = { ...aula, status, registro: status === "REALIZADA" ? { resumo: "Antes", categorias: [] } : null };
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ revisao: 1, sessao }))
+    .mockResolvedValueOnce(Response.json({ revisao: 2 }));
+  vi.stubGlobal("fetch", fetch);
+  render(<EditorAgenda op={{ tipo: "aula", aula: sessao }} painel={painel} fechar={vi.fn()} atualizar={vi.fn()} />);
+  if (status === "AGENDADA") await user.click(screen.getByText("Registrar aula"));
+  else expect(screen.queryByText("Remarcar")).toBeNull();
+  await user.type(await screen.findByLabelText("Resumo"), "Teste");
+  await user.click(screen.getByLabelText("Grammar"));
+  await user.click(screen.getByLabelText("Speaking"));
+  await user.click(screen.getByText(status === "AGENDADA" ? "Concluir aula" : "Salvar correção"));
+  expect(fetch.mock.calls[1][0]).toBe("/api/sessoes/r_teste/registro");
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({
+    revisao: 1, categorias: ["Speaking", "Grammar"], resumo: status === "AGENDADA" ? "Teste" : "AntesTeste",
+  });
+});
+
+it("copia a resposta e oferece seleção manual sem vagas quando a área de transferência falha", async () => {
+  const user = userEvent.setup();
+  const escrever = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValueOnce()
+    .mockRejectedValueOnce(new Error());
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ dias: [{}], texto: "08:00 às 10:00" }))
+    .mockResolvedValueOnce(Response.json({ dias: [], texto: "Sem vagas." })));
+  render(<CopiarLivres inicio={data} />);
+  await user.click(screen.getByRole("button"));
+  expect(escrever).toHaveBeenCalledWith("08:00 às 10:00");
+  expect(screen.getByRole("status").textContent).toContain("copiados");
+  await user.click(screen.getByRole("button"));
+  expect(await screen.findByDisplayValue("Sem vagas.")).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain("Sem vagas");
+});
+
+it("mostra plano, reforços e pagina o histórico", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ aluno: { nome: "Teste" }, recorrencias: [],
+      proximaAula: { ...aula, planejamento: { tema: "Conversação" } },
+      ultimasDificuldades: [{ data, dificuldades: "Pretérito", categorias: ["Grammar"] }] }))
+    .mockResolvedValueOnce(Response.json({ page: 0, size: 1, total: 2, itens: [aula] }))
+    .mockResolvedValueOnce(Response.json({ page: 1, size: 1, total: 2, itens: [{ ...aula, status: "CANCELADA" }] })));
+  render(<PerfilAluno id="a" />);
+  expect(await screen.findByText(/Conversação/)).toBeTruthy();
+  expect(screen.getByText("Pretérito")).toBeTruthy();
+  expect(screen.getByText("Pendente")).toBeTruthy();
+  await user.click(screen.getByText("Próxima"));
+  expect(await screen.findByText("Cancelada")).toBeTruthy();
 });

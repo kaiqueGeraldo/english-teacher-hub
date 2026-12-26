@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, expect, it, vi } from "vitest";
-import { GET, POST } from "@/app/api/[...path]/route";
+import { GET, POST, PUT } from "@/app/api/[...path]/route";
 
 const origin = "http://localhost:3000";
 const ctx = (rota: string) => ({ params: Promise.resolve({ path: rota.split("/") }) });
@@ -72,4 +72,20 @@ it("encaminha a referência recorrente e preserva conflitos sem expor outras rot
   expect(await res.json()).toEqual(conflito);
   expect(enviar).toHaveBeenCalledTimes(1);
   expect(enviar.mock.calls[0][0]).toBe("http://localhost:8080/" + rota);
+});
+
+it("permite apenas os métodos previstos para acompanhamento e exportação", async () => {
+  const id = "00000000-0000-4000-a000-000000000001";
+  const enviar = vi.fn(async () => Response.json({ revisao: 2 }));
+  vi.stubGlobal("fetch", enviar);
+  for (const rota of ["agenda/livres", `alunos/${id}/perfil`, `alunos/${id}/historico`,
+    `sessoes/s_${id}/registro`, `sessoes/r_${id}_2027-01-01/planejamento`]) {
+    const headers = { origin, cookie: "eth_session=teste" };
+    const leitura = !rota.startsWith("sessoes/");
+    const url = origin + "/api/" + rota;
+    expect((await GET(new NextRequest(url, { headers }), ctx(rota))).status).toBe(leitura ? 200 : 404);
+    expect((await PUT(new NextRequest(url, { headers, method: "PUT", body: "{}" }), ctx(rota))).status)
+      .toBe(leitura ? 404 : 200);
+  }
+  expect(enviar).toHaveBeenCalledTimes(5);
 });

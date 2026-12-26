@@ -1,6 +1,6 @@
 # English Teacher Hub
 
-Fatia 1 validada localmente. Fatia 2 autorizada. Aguardar novo aceite antes da Fatia 3.
+Fatias 1 e 2 validadas localmente. Fatia 3 autorizada. Aguardar aceite antes do polimento.
 
 JWT de 24 horas. Apenas avulsas e remarcações pontuais podem ocupar INTERVALO ou BLOQUEADO com confirmação explícita e `permitirForaDaGrade: true`. Recorrências exigem LIVRE. Nunca permitir sobreposição. Remarcação para hoje ou dia posterior, inclusive em horário já passado hoje, com destino diferente da origem.
 

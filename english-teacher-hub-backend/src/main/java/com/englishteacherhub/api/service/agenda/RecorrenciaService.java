@@ -87,9 +87,13 @@ public class RecorrenciaService {
         if (banco.regras(regra.getAlunoId()).stream().anyMatch(r -> regra.getId().equals(r.getAnteriorId())))
             throw new ErroApi(CONFLICT, "ESTADO_INVALIDO", "Esta regra já possui uma sucessora.");
         for (var aula : banco.sessoes(data, regra.getAteExclusivo()))
-            if (regra.getId().equals(aula.getRecorrenciaId()) && aula.ocupa())
+            if (regra.getId().equals(aula.getRecorrenciaId()) && aula.ocupa()) {
+                if (aula.getStatus() == Estado.AGENDADA && banco.obter(Planejamento.class, aula.getId()) != null)
+                    throw conflito("PLANO_PENDENTE", "Remarque ou cancele a aula planejada antes de alterar o fixo.",
+                            aula.getData(), aula.getInicio(), aula.getFim());
                 throw conflito("ESTADO_INVALIDO", "Resolva a aula antes de alterar o fixo.",
                         aula.getData(), aula.getInicio(), aula.getFim());
+            }
         regra.encerrar(data);
     }
 }

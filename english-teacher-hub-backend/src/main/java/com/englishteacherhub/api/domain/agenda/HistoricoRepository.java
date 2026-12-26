@@ -1,0 +1,52 @@
+package com.englishteacherhub.api.domain.agenda;
+
+import java.time.*;
+import java.util.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+@Repository
+@RequiredArgsConstructor
+public class HistoricoRepository {
+    private final NamedParameterJdbcTemplate jdbc;
+
+    public record Linha(Sessao aula, UUID destino) {}
+    public record Pagina(List<Linha> itens, long total) {}
+
+    // Uma série semanal por vigência. Qualquer raiz materializada suprime a projeção.
+    private static final String BASE = """
+            with aulas as (
+                select id, data, inicio, fim, status, recorrencia_id, remarcada_de_id
+                from sessao where aluno_id = :aluno
+                union all
+                select null, r.desde + n, r.inicio, r.fim, 'AGENDADA', r.id, null
+                from recorrencia r
+                cross join lateral generate_series(
+                    (r.dia_semana - cast(extract(isodow from r.desde) as integer) + 7) % 7,
+                    least(cast(:dia as date), r.ate_exclusivo - 1) - r.desde, 7) serie(n)
+                where r.aluno_id = :aluno and not exists (
+                    select 1 from sessao s where s.recorrencia_id = r.id and s.data = r.desde + n)
+            ), passadas as (
+                select * from aulas where data < :dia or (data = :dia and inicio <= :hora)
+            )
+            """;
+
+    public Pagina listar(UUID aluno, LocalDateTime agora, int page, int size) {
+        var args = Map.of("aluno", aluno, "dia", agora.toLocalDate(), "hora", agora.toLocalTime(),
+                "limite", size, "offset", (long) page * size);
+        long total = jdbc.queryForObject(BASE + "select count(*) from passadas", args, Long.class);
+        if (total <= (long) page * size) return new Pagina(List.of(), total);
+        var itens = jdbc.query(BASE + """
+                select p.*, d.id as destino from passadas p
+                left join sessao d on d.remarcada_de_id = p.id
+                order by p.data desc, p.inicio desc, p.id, p.recorrencia_id
+                limit :limite offset :offset
+                """, args, (rs, i) -> new Linha(new Sessao(rs.getObject("id", UUID.class), aluno,
+                        rs.getObject("data", LocalDate.class), rs.getObject("inicio", LocalTime.class),
+                        rs.getObject("fim", LocalTime.class), Estado.valueOf(rs.getString("status")),
+                        rs.getObject("recorrencia_id", UUID.class), rs.getObject("remarcada_de_id", UUID.class)),
+                        rs.getObject("destino", UUID.class)));
+        return new Pagina(itens, total);
+    }
+}

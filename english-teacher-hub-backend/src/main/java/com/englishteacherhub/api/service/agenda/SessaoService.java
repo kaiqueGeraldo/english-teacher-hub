@@ -20,7 +20,7 @@ public class SessaoService {
     private final ControleAgenda controle;
     private final GradeService grades;
 
-    private static Sessao projetar(Recorrencia regra, LocalDate data) {
+    static Sessao projetar(Recorrencia regra, LocalDate data) {
         return new Sessao(null, regra.getAlunoId(), data, regra.getInicio(), regra.getFim(),
                 Estado.AGENDADA, regra.getId(), null);
     }
@@ -45,6 +45,10 @@ public class SessaoService {
         var fim = inicio.plusWeeks(1);
         var regras = banco.regras(null);
         var sessoes = banco.sessoes(inicio, fim);
+        var ids = new HashSet<UUID>();
+        regras.stream().filter(r -> primeira(r, inicio, fim) != null).forEach(r -> ids.add(r.getAlunoId()));
+        sessoes.forEach(s -> ids.add(s.getAlunoId()));
+        var alunos = banco.alunos(ids);
         var dias = new ArrayList<Dia>();
         for (var data = inicio; data.isBefore(fim); data = data.plusDays(1)) {
             var blocos = new ArrayList<Bloco>();
@@ -56,7 +60,7 @@ public class SessaoService {
                 var aula = aulas.get(hora);
                 var limite = aula == null ? hora.plusMinutes(30) : aula.getFim();
                 blocos.add(aula == null ? new Bloco(hora, limite, tipo(grade, data, hora).name(), null)
-                        : new Bloco(hora, limite, "AULA", resumo(aula, null)));
+                        : new Bloco(hora, limite, "AULA", montar(aula, alunos.get(aula.getAlunoId()), null, null, null)));
                 hora = limite;
             }
         }
@@ -64,10 +68,17 @@ public class SessaoService {
     }
 
     private Aula resumo(Sessao aula, UUID destino) {
-        var aluno = controle.buscar(Aluno.class, aula.getAlunoId());
+        var id = aula.getId();
+        return montar(aula, controle.buscar(Aluno.class, aula.getAlunoId()), destino,
+                id == null ? null : banco.obter(Planejamento.class, id),
+                id == null ? null : banco.obter(Registro.class, id));
+    }
+
+    static Aula montar(Sessao aula, Aluno aluno, UUID destino, Planejamento plano, Registro registro) {
         return new Aula(aula.ref(), aula.getId(), aluno.getId(), aluno.getNome(), aluno.getCor(),
                 aula.getData(), aula.getInicio(), aula.getFim(), aula.getStatus(),
-                aula.getRecorrenciaId(), aula.getRemarcadaDeId(), destino);
+                aula.getRecorrenciaId(), aula.getRemarcadaDeId(), destino,
+                plano == null ? null : plano.dados(), registro == null ? null : registro.dados());
     }
 
     private Sessao resolver(String ref) {
@@ -154,6 +165,75 @@ public class SessaoService {
         var destino = new Sessao(null, origem.getAlunoId(), dados.data(), dados.inicio(), dados.fim(),
                 Estado.AGENDADA, null, origem.getId());
         banco.inserir(destino);
+        var plano = banco.obter(Planejamento.class, origem.getId());
+        if (plano != null) {
+            var novo = new Planejamento(destino.getId());
+            novo.atualizar(plano.dados());
+            banco.inserir(novo);
+            banco.remover(plano);
+        }
         return new Remarcacao(revisao, resumo(origem, destino.getId()), resumo(destino, null));
+    }
+
+    private static String opcional(String texto) {
+        return texto == null || texto.isBlank() ? null : texto.strip();
+    }
+
+    @Transactional
+    public Detalhe planejar(String ref, Preparacao dados) {
+        long revisao = controle.iniciar(dados.revisao());
+        var aula = agendada(ref);
+        if (aula.getId() == null) banco.inserir(aula);
+        var plano = banco.obter(Planejamento.class, aula.getId());
+        boolean novo = plano == null;
+        if (novo) plano = new Planejamento(aula.getId());
+        plano.atualizar(new Plano(dados.tema().strip(), opcional(dados.materiais()), opcional(dados.tarefa())));
+        if (novo) banco.inserir(plano);
+        return new Detalhe(revisao, resumo(aula, null));
+    }
+
+    @Transactional
+    public Detalhe registrar(String ref, Conclusao dados) {
+        long revisao = controle.iniciar(dados.revisao());
+        var aula = resolver(ref);
+        if (!aula.ocupa())
+            throw new ErroApi(CONFLICT, "ESTADO_INVALIDO", "Aula cancelada ou remarcada.");
+        exigir(!aula.getData().atTime(aula.getInicio()).isAfter(agora()), "A aula ainda não começou.");
+        exigir(new HashSet<>(dados.categorias()).size() == dados.categorias().size(), "Não repita categorias.");
+        aula.realizar();
+        if (aula.getId() == null) banco.inserir(aula);
+        var registro = banco.obter(Registro.class, aula.getId());
+        boolean novo = registro == null;
+        if (novo) registro = new Registro(aula.getId());
+        registro.atualizar(new Relato(dados.resumo().strip(), opcional(dados.avancos()),
+                opcional(dados.dificuldades()), dados.categorias()));
+        if (novo) banco.inserir(registro);
+        return new Detalhe(revisao, resumo(aula, null));
+    }
+
+    public Livres livres(LocalDate inicio) {
+        return exportar(semana(inicio), agora());
+    }
+
+    static Livres exportar(Semana semana, LocalDateTime agora) {
+        var dias = new ArrayList<DiaLivre>();
+        var texto = new StringBuilder("Horários livres (horário de Brasília)");
+        var formato = java.time.format.DateTimeFormatter.ofPattern("EEEE, dd/MM/yyyy", Locale.forLanguageTag("pt-BR"));
+        for (var dia : semana.dias()) {
+            var vagas = new ArrayList<Vaga>();
+            for (var bloco : dia.blocos()) {
+                if (!"LIVRE".equals(bloco.tipo()) || !dia.data().atTime(bloco.inicio()).isAfter(agora)) continue;
+                var inicio = bloco.inicio();
+                if (!vagas.isEmpty() && vagas.getLast().fim().equals(inicio))
+                    inicio = vagas.removeLast().inicio();
+                vagas.add(new Vaga(inicio, bloco.fim()));
+            }
+            if (vagas.isEmpty()) continue;
+            dias.add(new DiaLivre(dia.data(), vagas));
+            texto.append("\n").append(dia.data().format(formato)).append(": ");
+            texto.append(String.join(", ", vagas.stream().map(v -> v.inicio() + " às " + v.fim()).toList()));
+        }
+        return new Livres(semana.revisao(), semana.inicio(), dias,
+                dias.isEmpty() ? "Não há horários livres nesta semana." : texto.toString());
     }
 }

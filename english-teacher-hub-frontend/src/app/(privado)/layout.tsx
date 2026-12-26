@@ -13,7 +13,7 @@ export default async function Privado({ children }: { children: React.ReactNode 
   const res = await backend("auth/user", token).catch(() => null);
   if (res?.status === 401) redirect("/login");
   if (!res?.ok) return <main className="container-app">
-    <p role="alert">Serviço indisponível. <a href="/alunos">Tentar novamente</a></p>
+    <p role="alert">Serviço indisponível. <Link href="/alunos">Tentar novamente</Link></p>
     <Sair />
   </main>;
   const professor: Professor = await res.json();

@@ -71,13 +71,15 @@ jobs:
           [[ $(sql -c 'SELECT count(*) FROM aluno') == 0 ]]
           docker compose up -d --no-deps --force-recreate --wait api
           aguardar_professor
-          [[ $(sql -c 'SELECT count(*) FROM flyway_schema_history WHERE success') == 2 ]]
+          [[ $(sql -c 'SELECT count(*) FROM flyway_schema_history WHERE success') == 3 ]]
           [[ $(sql -c 'SELECT count(*) FROM aluno') == 0 ]]
           sql < dev/alunos.sql
           sql < dev/alunos.sql
           [[ $(sql -c 'SELECT count(*) FROM aluno') == 14 ]]
           [[ $(sql -c 'SELECT count(*) FROM recorrencia') == 3 ]]
-          [[ $(sql -c 'SELECT count(*) FROM sessao') == 1 ]]
+          [[ $(sql -c 'SELECT count(*) FROM sessao') == 4 ]]
+          [[ $(sql -c 'SELECT count(*) FROM planejamento') == 1 ]]
+          [[ $(sql -c 'SELECT count(*) FROM registro') == 2 ]]
           (
             cd ../english-teacher-hub-frontend
             unset DB_PASSWORD JWT_SECRET
