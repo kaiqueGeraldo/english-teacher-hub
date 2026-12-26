@@ -1,0 +1,53 @@
+# Plano de execução
+
+Fatia 1 validada localmente. Fatia 2 autorizada. Aguardar novo aceite antes da Fatia 3.
+
+JWT de 24 horas. Apenas avulsas e remarcações pontuais podem ocupar INTERVALO ou BLOQUEADO com confirmação explícita e `permitirForaDaGrade: true`. Recorrências exigem LIVRE. Nunca permitir sobreposição. Remarcação para hoje ou dia posterior, inclusive em horário já passado hoje, com destino diferente da origem.
+
+## 1 • Entrar e organizar alunos
+
+- Backend prepara Java 21, Spring Boot, Flyway e PostgreSQL. Criar professor único, autenticação e CRUD de alunos com controle de versão.
+- Frontend conecta BFF, login, saída, navegação privada, lista, busca e formulário de aluno.
+- QA configura Compose no backend com PostgreSQL, volume e healthcheck, exemplos de ambiente sem segredos, CI e massa fictícia opt-in separada das migrations de produção. Coordenador prepara raiz do monorepo, README e .gitignore.
+- Aceite com banco vazio, migrations repetíveis no startup sem reaplicação, recusa anônima, senha incorreta, cookie privado, saída, criação, edição concorrente, filtros e exclusão de aluno sem vínculos.
+
+### Verificação local em 26/12/2026
+
+Aceite local confirmado pelo responsável pelo projeto após as verificações abaixo. Passaram os 9 testes com PostgreSQL real, Compose, login pelo BFF e CRUD de alunos.
+
+| Execução | Resultado |
+| --- | --- |
+| Temurin 21.0.13.1 e `./mvnw.cmd -o package "-Dtest=DadosAlunoTest,JwtServiceTest,FatiaUmMvcTest"` | JAR gerado. Passaram 3 testes unitários e 2 de MVC com repositórios isolados. |
+| `./mvnw.cmd verify` | Quatro casos com Testcontainers não conseguiram iniciar o PostgreSQL 17. A sessão recusou acesso ao motor Docker. |
+| Node 24, `npm ci --offline --no-audit --no-fund` com npm 11, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` | Instalação por cache, análise estática, 8 testes e build de produção aprovados. |
+| `docker compose config -q` e `docker compose up -d --build --wait` | Configuração válida. Inicialização bloqueada por falta de acesso ao Docker Desktop. |
+| Playwright com Chrome e Next em produção, 1366 e 375 px | Passaram redirecionamento para login, navegação por teclado, exibição de senha, largura da tela, 401 anônimo e 403 para origem externa. Essas verificações usam o BFF real e não exigem banco. |
+
+Na última tentativa, o Playwright acessou o Next em porta temporária na mesma sessão e recebeu HTTP 502 no login porque a API não iniciou. A porta 3000 não respondeu a partir de outra sessão. Os arquivos locais de configuração estão fora do Git.
+
+O fluxo de CI em Linux inclui as etapas integradas. A execução do CI remoto não foi verificada.
+
+## 2 • Montar a semana e abrir exceções
+
+- Backend implementa grade versionada, regras, projeção e sessões. Aplicar validação transacional e proteção contra sobreposição.
+- Frontend entrega navegação anterior, hoje e próxima, datas, horas e cabeçalhos fixos. Mostrar os sete dias no desktop e rolagem horizontal com coluna de horas fixa no celular. Usar cores suaves, texto e padrões para distinguir estados sem depender da cor. Aula ocupa a altura proporcional à duração, com nome e intervalo. Separar claramente “Só esta aula” de “Alterar horário fixo a partir de…”.
+- QA monta semana fictícia com Lara Nogueira às quartas 19:00–20:00 e sextas 20:00–21:00, Bruno Seixas às terças 08:00–09:30, pausa e fim de semana bloqueado. Incluir uma avulsa de duas horas.
+- Aceite com intervalos adjacentes, colisão parcial e total, pausa, bloqueio, dois pedidos simultâneos, regra sem fim contra aula distante e virada de ano. Remarcar entre semanas, remarcar novamente, cancelar destino e conferir que a origem não volta. Verificar que conflito deixa origem intacta. Mudar um fixo e conferir o outro dia, o passado e as exceções. Alterar disponibilidade preservando semanas anteriores.
+
+### Verificações da Fatia 2 em 26/12/2026
+
+- JDK 21 isolado, Maven offline. Compilados código e testes, inclusive os 10 casos de integração da Fatia 2. Passaram os 12 testes de DadosAlunoTest, JwtServiceTest, FatiaUmMvcTest e CalendarioTest.
+- Auditoria estática da V1 para Agenda (2 colunas) e da V2 para Grade (4), Faixa (6), Recorrencia (8) e Sessao (8). Verificados nomes, tipos, nulabilidade, comprimentos, unicidade individual e chave composta da raiz. Conferidos os recursos GiST na documentação do PostgreSQL 17.
+- Node 24 com dependências já instaladas. Lint, typecheck, 14 testes Vitest e build do Next aprovados.
+- PowerShell analisado sem erro de sintaxe. O teste isolado de disponibilidade da porta 3000 sinalizou indisponibilidade quando o sandbox recusou a abertura do soquete.
+- Docker e Testcontainers não executados nesta sessão por solicitação do responsável. Ficam pendentes a aplicação da V2 com Hibernate validate, os testes com PostgreSQL 17, a inicialização completa e o Playwright com API e banco reais. O cenário de navegador cobre desktop e celular em fuso diferente de São Paulo.
+
+## 3 • Preparar, registrar e compartilhar
+
+- Backend adiciona planejamento, registro, histórico paginado, dificuldades recentes e exportação derivada da mesma grade.
+- Frontend abre o perfil pela aula com próxima aula e últimos pontos de reforço no topo. Editar plano e concluir aula no painel lateral. Adicionar ação “Copiar horários livres da semana” e confirmação acessível.
+- QA testa plano transferido ao remarcar, proteção de plano ao alterar fixo, registro corrigido sem duplicar aula, inativação protegida e resumo consultável em menos de um minuto. Conferir texto sem nomes, blocos contíguos unidos, horários passados excluídos e semana sem vagas.
+
+## Verificação de entrega
+
+Por fatia, executar Maven verify com JDK 21 e Testcontainers PostgreSQL, instalação npm pelo lockfile com Node 24, lint, typecheck, testes unitários e de componentes, build e Playwright integrado com banco descartável. Conferir desktop, celular, teclado e datas em navegador com fuso diferente de São Paulo. Validar Compose e inicialização sem dados de demonstração por padrão. Registrar falhas e limitações no relatório da entrega.

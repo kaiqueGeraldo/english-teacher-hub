@@ -1,0 +1,87 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  fatia-2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      APP_ORIGIN: http://localhost:3000
+      BACKEND_API_URL: http://127.0.0.1:8080
+      DB_URL: jdbc:postgresql://127.0.0.1:5433/teacher_hub
+      DB_USERNAME: teacher_hub
+      PROFESSOR_EMAIL: professor@example.invalid
+      E2E_PRODUCTION: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: english-teacher-hub-frontend/package-lock.json
+
+      - name: Backend e Testcontainers
+        working-directory: english-teacher-hub-backend
+        run: bash mvnw --batch-mode --no-transfer-progress verify
+
+      - name: Frontend
+        working-directory: english-teacher-hub-frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+          npm run test:e2e:install -- --with-deps chromium
+
+      - name: Banco descartável, reinicialização, massa fictícia e Playwright
+        working-directory: english-teacher-hub-backend
+        run: |
+          set -euo pipefail
+          export DB_PASSWORD=$(openssl rand -hex 24)
+          export JWT_SECRET=$(openssl rand -hex 32)
+          export PROFESSOR_PASSWORD=$(openssl rand -hex 20)
+          docker compose config -q
+          trap 'docker compose down -v' EXIT
+          docker compose up -d --build --wait
+          sql() {
+            docker compose exec -T db psql -XAt -U "$DB_USERNAME" -d teacher_hub -v ON_ERROR_STOP=1 "$@"
+          }
+          # O HTTP pode responder antes de o ApplicationRunner terminar o provisionamento.
+          aguardar_professor() {
+            for tentativa in {1..15}; do
+              if [[ $(sql -c 'SELECT count(*) FROM professor') == 1 ]]; then
+                return 0
+              fi
+              sleep 1
+            done
+            return 1
+          }
+          aguardar_professor
+          [[ $(sql -c 'SELECT count(*) FROM aluno') == 0 ]]
+          docker compose up -d --no-deps --force-recreate --wait api
+          aguardar_professor
+          [[ $(sql -c 'SELECT count(*) FROM flyway_schema_history WHERE success') == 2 ]]
+          [[ $(sql -c 'SELECT count(*) FROM aluno') == 0 ]]
+          sql < dev/alunos.sql
+          sql < dev/alunos.sql
+          [[ $(sql -c 'SELECT count(*) FROM aluno') == 14 ]]
+          [[ $(sql -c 'SELECT count(*) FROM recorrencia') == 3 ]]
+          [[ $(sql -c 'SELECT count(*) FROM sessao') == 1 ]]
+          (
+            cd ../english-teacher-hub-frontend
+            unset DB_PASSWORD JWT_SECRET
+            env -u PROFESSOR_PASSWORD -u PROFESSOR_EMAIL npm start &
+            curl -fsS --retry 30 --retry-connrefused --retry-delay 1 "$APP_ORIGIN/login" >/dev/null
+            npm run test:e2e
+          )

@@ -1,0 +1,49 @@
+package com.englishteacherhub.api.controller;
+
+import com.englishteacherhub.api.domain.aluno.*;
+import com.englishteacherhub.api.service.aluno.AlunoService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/alunos")
+@RequiredArgsConstructor
+public class AlunoController {
+    private final AlunoService alunos;
+
+    @GetMapping
+    public AlunoService.Pagina listar(
+            @RequestParam(defaultValue = "") String nome,
+            @RequestParam(required = false) StatusAluno status,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return alunos.listar(nome, status, page, size);
+    }
+
+    @GetMapping("/{id}")
+    public Aluno consultar(@PathVariable UUID id) {
+        return alunos.consultar(id);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public Aluno criar(@RequestBody @Valid DadosAluno dados) {
+        return alunos.criar(dados);
+    }
+
+    @PutMapping("/{id}")
+    public Aluno atualizar(@PathVariable UUID id, @RequestBody @Valid DadosAluno dados) {
+        return alunos.atualizar(id, dados);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void excluir(@PathVariable UUID id, @RequestParam @Min(0) long versao) {
+        alunos.excluir(id, versao);
+    }
+}

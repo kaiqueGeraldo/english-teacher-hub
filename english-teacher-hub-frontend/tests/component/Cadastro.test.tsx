@@ -1,0 +1,53 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Cadastro } from "@/components/Cadastro";
+import type { Aluno } from "@/types/aluno";
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+});
+afterEach(cleanup);
+
+const aluno: Aluno = {
+  id: "aluno", versao: 0, nome: "Aluno Teste", status: "ATIVO", nivel: "A2", objetivo: "Viajar",
+  cor: "#123456", email: "aluno@example.invalid", whatsapp: null, observacoes: null, observacoesCombinado: null,
+};
+
+it("impede cadastro sem contato", async () => {
+  const user = userEvent.setup();
+  const enviar = vi.fn();
+  vi.stubGlobal("fetch", enviar);
+  render(<Cadastro acao={{ tipo: "novo" }} concluir={vi.fn()} />);
+  await user.type(screen.getByLabelText("Nome"), aluno.nome);
+  await user.type(screen.getByLabelText("Objetivo"), aluno.objetivo);
+  await user.click(screen.getByText("Salvar"));
+  expect(screen.getByRole("alert").textContent).toContain("e-mail ou WhatsApp");
+  expect(enviar).not.toHaveBeenCalled();
+});
+
+it("permite revisar 409 sem sobrescrever o formulário ou reenviar automaticamente", async () => {
+  const user = userEvent.setup();
+  const concluir = vi.fn();
+  const enviar = vi.fn()
+    .mockResolvedValueOnce(Response.json({ codigo: "VERSAO_DESATUALIZADA" }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ ...aluno, versao: 1, nivel: "B2", nome: "Outro nome" }))
+    .mockResolvedValueOnce(Response.json({ ...aluno, versao: 2 }));
+  vi.stubGlobal("fetch", enviar);
+  render(<Cadastro acao={{ tipo: "editar", aluno }} concluir={concluir} />);
+  await user.type(screen.getByLabelText("Objetivo"), " amanhã");
+  await user.selectOptions(screen.getByLabelText("Status"), "PAUSADO");
+  await user.click(screen.getByText("Salvar"));
+  expect((await screen.findByRole("alert")).textContent).toContain("Cadastro desatualizado");
+  await user.click(screen.getByText("Revisar alterações"));
+  expect(screen.getByRole("alert").textContent).toContain("Outro nome");
+  await user.click(screen.getByText("Manter meu formulário"));
+  expect(enviar).toHaveBeenCalledTimes(2);
+  await user.click(screen.getByText("Salvar"));
+  expect(JSON.parse(enviar.mock.calls[2][1].body)).toMatchObject({
+    versao: 1, objetivo: "Viajar amanhã", nivel: "A2", nome: aluno.nome, status: "PAUSADO",
+  });
+  expect(concluir).toHaveBeenCalledOnce();
+});

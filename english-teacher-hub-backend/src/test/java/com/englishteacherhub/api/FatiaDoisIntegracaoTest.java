@@ -1,0 +1,221 @@
+package com.englishteacherhub.api;
+
+import com.englishteacherhub.api.domain.agenda.*;
+import com.englishteacherhub.api.domain.agenda.DadosAgenda.*;
+import com.englishteacherhub.api.domain.aluno.*;
+import com.englishteacherhub.api.infra.erro.ErroApi;
+import java.time.*;
+import java.util.*;
+import static org.springframework.http.HttpStatus.*;
+
+import com.englishteacherhub.api.service.agenda.*;
+import com.englishteacherhub.api.service.aluno.AlunoService;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.*;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(properties = {
+        "hub.professor.email=professor@example.test",
+        "hub.professor.senha=valor-ficticio-para-testes",
+        "hub.jwt-secret=segredo-ficticio-apenas-para-testes-locais"
+})
+class FatiaDoisIntegracaoTest {
+    static final PostgreSQLContainer BANCO = new PostgreSQLContainer("postgres:17-alpine");
+
+    @DynamicPropertySource
+    static void banco(DynamicPropertyRegistry registro) {
+        BANCO.start();
+        registro.add("spring.datasource.url", BANCO::getJdbcUrl);
+        registro.add("spring.datasource.username", BANCO::getUsername);
+        registro.add("spring.datasource.password", BANCO::getPassword);
+    }
+
+    @Autowired GradeService grades;
+    @Autowired RecorrenciaService regras;
+    @Autowired SessaoService sessoes;
+    @Autowired AlunoService alunos;
+    @Autowired JdbcTemplate jdbc;
+    UUID aluno;
+    LocalDate hoje = LocalDate.now(ZoneId.of("America/Sao_Paulo"));
+    LocalDate domingo = hoje.minusDays(hoje.getDayOfWeek().getValue() % 7);
+    LocalDate segunda = domingo.plusDays(8);
+
+    LocalTime h(int hora) { return LocalTime.of(hora, 0); }
+    long rev() { return grades.listar().revisao(); }
+
+    DadosAluno dados(String nome, StatusAluno status, Long versao) {
+        return new DadosAluno(nome, "123", null, Nivel.A1, "Prática", "#abcdef", status, null, null, versao);
+    }
+
+    Disponibilidade grade(LocalDate data, int fim) {
+        var faixas = new ArrayList<Trecho>();
+        for (int dia = 1; dia <= 5; dia++) {
+            faixas.add(new Trecho(dia, Tipo.LIVRE, h(7), h(11)));
+            faixas.add(new Trecho(dia, Tipo.INTERVALO, h(11), h(12)));
+            faixas.add(new Trecho(dia, Tipo.LIVRE, h(12), h(fim)));
+        }
+        return new Disponibilidade(rev(), data, h(7), h(fim), faixas);
+    }
+
+    @BeforeEach void preparar() {
+        jdbc.execute("truncate table sessao, recorrencia, faixa, grade, aluno");
+        aluno = alunos.criar(dados("Teste", StatusAluno.ATIVO, null)).getId();
+        grades.salvar(null, grade(domingo, 21));
+    }
+
+    Aula avulsa(LocalDate data, int inicio, int fim, boolean permitir) {
+        return sessoes.criar(new Avulsa(rev(), aluno, data, h(inicio), h(fim), permitir)).sessao();
+    }
+
+    Recorrencia fixo(int dia, int hora) {
+        return regras.criar(new Fixo(rev(), aluno, dia, domingo, null, h(hora), h(hora+1))).recorrencia();
+    }
+
+    List<Aula> aulas(LocalDate data) {
+        var semana = sessoes.semana(data.minusDays(data.getDayOfWeek().getValue() % 7));
+        return semana.dias().stream().filter(d -> d.data().equals(data)).flatMap(d -> d.blocos().stream())
+                .map(Bloco::sessao).filter(Objects::nonNull).toList();
+    }
+
+    void recusar(String codigo, Runnable operacao) {
+        long antes = rev();
+        assertEquals(codigo, assertThrows(ErroApi.class, operacao::run).getCodigo());
+        assertEquals(antes, rev());
+    }
+
+    @Test void adjacenciaColisoesEExclusaoFisica() {
+        avulsa(segunda, 8, 10, false);
+        avulsa(segunda, 10, 11, false);
+        recusar("SOBREPOSICAO", () -> avulsa(segunda, 7, 9, true));
+        recusar("SOBREPOSICAO", () -> avulsa(segunda, 8, 10, false));
+        var erro = assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () ->
+                jdbc.update("insert into sessao(id,aluno_id,data,inicio,fim,status) values(gen_random_uuid(),?,?,'09:00','10:00','AGENDADA')",
+                        aluno, segunda));
+        assertEquals("23P01", ((java.sql.SQLException) erro.getMostSpecificCause()).getSQLState());
+    }
+
+    @Test void pausaBloqueioERemarcacaoHoje() {
+        for (var data : List.of(segunda, segunda.minusDays(1))) {
+            recusar("INDISPONIVEL", () -> avulsa(data, 11, 12, false));
+            var aula = avulsa(data, 11, 12, true);
+            recusar("INDISPONIVEL", () -> sessoes.remarcar(aula.ref(),
+                    new Destino(rev(), data.plusWeeks(1), h(11), h(12), false)));
+            sessoes.remarcar(aula.ref(), new Destino(rev(), data.plusWeeks(1), h(11), h(12), true));
+        }
+        recusar("INDISPONIVEL", () -> fixo(1, 11));
+        recusar("INDISPONIVEL", () -> fixo(7, 9));
+        recusar("INDISPONIVEL", () -> avulsa(segunda, 6, 8, true));
+        var aula = avulsa(segunda, 8, 9, false);
+        recusar("DADOS_INVALIDOS", () -> sessoes.remarcar(aula.ref(), new Destino(rev(), segunda, h(8), h(9), true)));
+        recusar("DADOS_INVALIDOS", () -> sessoes.remarcar(aula.ref(), new Destino(rev(), hoje.minusDays(1), h(7), h(8), true)));
+        sessoes.remarcar(aula.ref(), new Destino(rev(), hoje, h(7), h(8), true));
+    }
+
+    @Test void concorrencia() throws Exception {
+        long revisao = rev();
+        var largada = new CountDownLatch(1);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var respostas = List.of(8, 9).stream().map(hora -> pool.submit(() -> {
+                assertTrue(largada.await(5, TimeUnit.SECONDS));
+                try {
+                    sessoes.criar(new Avulsa(revisao, aluno, segunda, h(hora), h(hora+1), false));
+                    return "OK";
+                } catch (ErroApi e) { return e.getCodigo(); }
+            })).toList();
+            largada.countDown();
+            assertEquals(Set.of("OK", "VERSAO_DESATUALIZADA"), Set.of(
+                    respostas.getFirst().get(10, TimeUnit.SECONDS), respostas.getLast().get(10, TimeUnit.SECONDS)));
+        }
+        assertEquals(revisao + 1, rev());
+    }
+
+    @Test void semHorizonteEComViradaDoAno() {
+        avulsa(segunda.plusWeeks(2000), 8, 9, false);
+        recusar("SOBREPOSICAO", () -> fixo(1, 8));
+        fixo(1, 9);
+        recusar("SOBREPOSICAO", () -> avulsa(segunda.plusWeeks(1500), 9, 10, true));
+        recusar("SOBREPOSICAO", () -> fixo(1, 9));
+        var janeiro = LocalDate.of(hoje.getYear()+1, 1, 1);
+        var semana = sessoes.semana(janeiro.minusDays(janeiro.getDayOfWeek().getValue() % 7));
+        assertEquals(7, semana.dias().size());
+        assertEquals(1, aulas(semana.inicio().plusDays(1)).size());
+    }
+
+    @Test void cadeiaDeRemarcacoes() {
+        var regra = fixo(1, 8);
+        String ref = "r_" + regra.getId() + "_" + segunda;
+        avulsa(segunda, 9, 10, false);
+        recusar("SOBREPOSICAO", () -> sessoes.remarcar(ref, new Destino(rev(), segunda, h(9), h(10), true)));
+        assertNull(sessoes.consultar(ref).sessao().id());
+        var outroDia = segunda.plusWeeks(1);
+        var destino = sessoes.remarcar(ref, new Destino(rev(), outroDia, h(9), h(10), false)).destino();
+        assertEquals(2, aulas(outroDia).size());
+        assertEquals(destino.id(), sessoes.consultar(ref).sessao().destinoId());
+        var nova = sessoes.remarcar(destino.ref(), new Destino(rev(), outroDia, h(9).plusMinutes(30), h(11), false));
+        sessoes.cancelar(nova.destino().ref(), new Revisao(rev()));
+        assertEquals(Estado.REMARCADA, sessoes.consultar(ref).sessao().status());
+        assertEquals(Estado.REMARCADA, sessoes.consultar(destino.ref()).sessao().status());
+        assertEquals(1, aulas(outroDia).size());
+        assertEquals(h(9), aulas(segunda).getFirst().inicio());
+        avulsa(segunda, 8, 9, false);
+    }
+
+    @Test void mudaSomenteUmFixoPreservandoExcecoes() {
+        var regra = fixo(1, 8);
+        fixo(5, 20);
+        String ref = "r_" + regra.getId() + "_" + segunda;
+        sessoes.cancelar(ref, new Revisao(rev()));
+        recusar("EXCECAO_EXISTENTE", () -> regras.alterar(regra.getId(), new Alteracao(rev(), segunda, 1, h(9), h(10))));
+        var mudanca = regras.alterar(regra.getId(), new Alteracao(rev(), segunda, 2, h(9), h(10)));
+        assertEquals(Estado.CANCELADA, sessoes.consultar(ref).sessao().status());
+        assertEquals(h(8), aulas(segunda.minusWeeks(1)).getFirst().inicio());
+        assertTrue(aulas(segunda).isEmpty());
+        assertEquals(h(9), aulas(segunda.plusDays(1)).getFirst().inicio());
+        assertEquals(h(20), aulas(segunda.plusDays(4)).getFirst().inicio());
+        regras.encerrar(mudanca.nova().getId(), new Corte(rev(), segunda.plusWeeks(1)));
+        assertTrue(aulas(segunda.plusDays(8)).isEmpty());
+    }
+
+    @Test void disponibilidadeVersionada() {
+        var inicio = segunda.minusDays(1);
+        var grade = grades.salvar(null, grade(inicio, 20)).grade();
+        assertEquals(h(21), sessoes.semana(domingo).grade().fim());
+        assertEquals(h(20), sessoes.semana(inicio).grade().fim());
+        recusar("INDISPONIVEL", () -> fixo(1, 20));
+        fixo(1, 18);
+        recusar("INDISPONIVEL", () -> grades.salvar(grade.id(), grade(inicio, 18)));
+        grades.salvar(grade.id(), grade(inicio, 19));
+        avulsa(segunda.plusDays(1), 18, 19, false);
+        recusar("DADOS_INVALIDOS", () -> grades.salvar(sessoes.semana(domingo).grade().id(), grade(domingo, 21)));
+    }
+
+    @Test void vinculosDoAlunoERevisao() {
+        var aula = avulsa(segunda, 8, 9, false);
+        var antes = rev();
+        alunos.atualizar(aluno, dados("Novo", StatusAluno.ATIVO, 0L));
+        assertEquals(antes+1, rev());
+        assertEquals("Novo", aulas(segunda).getFirst().nome());
+        recusar("ALUNO_VINCULADO", () -> alunos.atualizar(aluno, dados("Novo", StatusAluno.PAUSADO, 1L)));
+        sessoes.cancelar(aula.ref(), new Revisao(rev()));
+        recusar("ALUNO_VINCULADO", () -> alunos.excluir(aluno, 1));
+        alunos.atualizar(aluno, dados("Novo", StatusAluno.PAUSADO, 1L));
+        recusar("ESTADO_INVALIDO", () -> fixo(1, 8));
+    }
+
+    @Test void regraFuturaBloqueiaInativacaoMesmoSemRaizes() {
+        fixo(2, 9);
+        recusar("ALUNO_VINCULADO", () -> alunos.atualizar(aluno, dados("Teste", StatusAluno.INATIVO, 0L)));
+        recusar("ALUNO_VINCULADO", () -> alunos.excluir(aluno, 0L));
+    }
+
+    @Test void gradeNaoPodeOcultarAvulsaDistante() {
+        avulsa(segunda.plusWeeks(120), 19, 21, false);
+        recusar("INDISPONIVEL", () -> grades.salvar(null, grade(segunda.minusDays(1), 20)));
+        assertEquals(1, grades.listar().itens().size());
+    }
+}

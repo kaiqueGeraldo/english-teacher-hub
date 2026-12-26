@@ -1,0 +1,149 @@
+@import "tailwindcss";
+
+:root {
+  --ink: #1c3537;
+  --green: #096e5c;
+  --line: #dde5e3;
+  --muted: #566a70;
+}
+body {
+  margin: 0;
+  background: #f5f7f6;
+  color: var(--ink);
+  font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+}
+h1 { font-size: clamp(2rem, 4vw, 2.5rem); font-weight: 650; letter-spacing: -.045em }
+h2 { font-size: 1.4rem; font-weight: 650; letter-spacing: -.03em }
+button, nav a {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 0 16px;
+  min-height: 44px;
+  transition: background-color .16s;
+}
+button:disabled { cursor: default; opacity: .48 }
+button svg { width: 18px; height: 18px }
+.primario { background: var(--green); color: white }
+.primario:hover { background: #085648 }
+.neutro { border: 1px solid var(--line); background: white }
+.icone { width: 36px; min-height: 36px; padding: 0; color: var(--muted) }
+.icone:hover, .neutro:hover { background: #e8f2ef; color: var(--green) }
+.excluir:hover, [role=alert] { background: #fff1ed; color: #9f341e }
+.perigo { background: #a63822; color: white }
+[role=alert], .sucesso { margin: 16px 0; border-radius: 10px; padding: 12px; overflow-wrap: anywhere }
+[role=alert] button { margin-top: 8px }
+[role=alert] a { text-decoration: underline }
+.sucesso { background: #dcf5ed; color: #065e4f }
+.muted { color: var(--muted); font-size: 14px }
+:focus-visible { outline: 3px solid #119d80; outline-offset: 2px }
+label { display: grid; gap: 6px; font-size: 14px; font-weight: 600 }
+input, select, textarea {
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid #cad6d3;
+  border-radius: 9px;
+  background: white;
+  font-size: 15px;
+  font-weight: 400;
+  width: 100%;
+  min-width: 0;
+}
+textarea { padding-block: 8px; resize: vertical }
+input[type=color] { width: 48px; padding: 4px; cursor: pointer }
+.marca { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; letter-spacing: -.04em; white-space: nowrap }
+.marca span { background: var(--green); color: white; padding: 8px; border-radius: 12px }
+.login { min-height: 100dvh; display: grid; grid-template-columns: 45% 1fr; background: white }
+.painel { display: flex; flex-direction: column; padding: clamp(32px, 5vw, 76px); background: #103f3b; color: white }
+.painel .marca span { background: #ccf18a; color: #103f3b }
+.chamada { margin: auto 0; padding-block: 48px; max-width: 470px; font: 500 clamp(40px, 4.5vw, 76px)/1.06 Georgia, serif; letter-spacing: -.045em }
+.arte { display: flex; align-items: end; margin: 0 0 60px; font: 650 clamp(28px, 3vw, 48px) "Segoe UI",sans-serif; letter-spacing: -.05em; color: #103f3b }
+.arte span { padding: 14px 35px; background: #ccf18a; border-radius: 50px 50px 50px 4px; transform: rotate(-9deg) }
+.arte span + span { background: #ffc4a8; border-radius: 50px 50px 4px 50px; transform: translate(-14px, 32px) rotate(9deg) }
+.acesso { margin: auto; width: min(380px, 86%); padding-block: 40px }
+.acesso label + label { margin: 18px 0 6px }
+.sobretitulo { text-transform: uppercase; letter-spacing: .14em; font-size: 12px; font-weight: 700; color: var(--green) }
+.container-app { width: min(1120px, 92%); margin-inline: auto }
+header { background: white; border-bottom: 1px solid var(--line) }
+header .container-app { min-height: 78px }
+nav a { color: var(--green); background: #e6f5ef }
+main.container-app { padding-block: clamp(24px, 4vw, 56px) }
+.lista, dialog { background: white; border-radius: 18px; box-shadow: 0 4px 14px #142c2810 }
+.lista { border: 1px solid var(--line); overflow: hidden }
+.busca { position: relative; flex: 1 1 200px }
+.busca svg { position: absolute; left: 14px; top: 13px; color: var(--muted) }
+.busca input { padding-left: 40px }
+.busca + select { flex: 0 1 186px }
+.vazio { padding: 64px 20px; color: var(--muted); display: grid; justify-items: center; text-align: center; gap: 10px; border-top: 1px solid var(--line) }
+.vazio h2 { color: var(--ink); font-size: 18px }
+.vazio svg { color: var(--green); margin-bottom: 8px }
+table { width: 100%; text-align: left; table-layout: fixed }
+th, td { border-block: 1px solid var(--line); padding: 16px 20px; overflow-wrap: anywhere }
+th { color: var(--muted); font-size: 13px; font-weight: 600; background: #f8faf9; padding-block: 11px }
+th:first-child, th:nth-child(2) { width: 29% }
+th:nth-child(3) { width: 11% }
+.avatar { flex: none; display: grid; place-items: center; font-size: 13px; font-weight: 650; width: 40px; height: 40px; border-radius: 50%; border: 1px solid }
+.nivel, .status { border-radius: 6px; font-size: 13px; background: #edf0f4; padding: 3px 8px; font-weight: 600 }
+.status { border-radius: 20px; display: inline-flex; gap: 6px; align-items: center; padding-inline: 11px }
+.status::before { content: ""; border-radius: 50%; background: currentColor; width: 6px; height: 6px }
+.ATIVO { color: #096451; background: #dcf5ed }
+.PAUSADO { color: #8c5105; background: #fff1d3 }
+.rodape { display: flex; align-items: center; padding: 12px 20px; gap: 10px; color: var(--muted); font-size: 14px }
+dialog { padding: clamp(18px, 4vw, 30px); margin: auto; width: min(94vw, 620px); max-height: 94dvh; color: inherit; overflow-wrap: anywhere }
+dialog::backdrop { background: #0a242779 }
+body:has(dialog[open]) { overflow: hidden }
+
+@media (max-width: 850px) {
+  .login { grid-template-columns: 1fr; grid-template-rows: auto 1fr }
+  .painel { padding: 22px 7% }
+  .chamada { display: none }
+  header .container-app { flex-wrap: wrap; padding-block: 10px }
+  header nav { order: 3; width: 100% }
+  header nav a { flex: 1 }
+  header .marca { margin-right: auto }
+  thead { position: absolute; clip-path: inset(100%) }
+  tbody, table { display: block }
+  tr { display: grid; align-items: center; grid-template-columns: auto 1fr auto; gap: 10px; padding: 16px 20px; border-block-start: 1px solid var(--line) }
+  td { padding: 0; border: 0; min-width: 0 }
+  td:first-child { grid-column: 1/-1 }
+  td:nth-child(2) { grid-column: 1/-1 }
+  .rodape { border-top: 1px solid var(--line) }
+  .busca + select { flex-grow: 1 }
+  header .container-app { gap: 8px; min-height: 68px }
+  .marca { font-size: 16px; gap: 6px }
+  header .neutro { padding-inline: 10px }
+  input, select, textarea { font-size: 16px }
+}
+
+header nav, .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.agenda, .editor { display: grid; gap: 16px; grid-template-columns: minmax(0,1fr); min-width: 0 }
+.agenda summary { cursor: pointer; font-weight: 600; color: var(--green); padding-right: 12px }
+.agenda details button { display: flex; margin: 8px 0 }
+.rolagem { overflow: auto; max-height: 72dvh; border: 1px solid var(--line); border-radius: 14px; background: white }
+.semana { display: grid; grid-template-columns: 62px repeat(7,minmax(112px,1fr)); min-width: 846px; font-size: 13px; font-variant-numeric: tabular-nums }
+.cab, .hora { position: sticky; display: grid; place-content: center; text-align: center; background: #fff; box-shadow: inset -1px -1px var(--line); color: var(--muted) }
+.cab { top: 0; z-index: 2; background: #f8faf9 }
+.cab strong { color: var(--ink); font-size: 15px }
+.cab[aria-current] { background: #dcf5ed; color: var(--green); border-bottom: 3px solid }
+.hora { left: 0; grid-column: 1; z-index: 1 }
+.hora.cab { z-index: 3; grid-row: 1 }
+.bloco { border-radius: 0; padding: 3px 6px; font-size: 12px; font-weight: 500; min-width: 0; box-shadow: inset -1px -1px #1c353714 }
+.bloco:focus-visible, .bloco:hover { outline: 2px solid var(--green); outline-offset: -3px }
+.LIVRE { color: #397460; background: #f3fbf6 }
+.INTERVALO { color: #85520d; background: #fff1d4; font-style: italic }
+.BLOQUEADO { color: #58666b; background: repeating-linear-gradient(135deg,#eef1f3 0 5px,#e7ebed 5px 7px) }
+.AULA { flex-direction: column; gap: 0; align-items: start; justify-content: start; border-left: 4px solid; border-radius: 6px; margin: 2px; text-align: left }
+.AULA strong { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px }
+.par { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+.trecho { display: grid; grid-template-columns: 2fr 1.3fr auto; align-items: end; gap: 8px }
+.editor input[type=checkbox] { width: 20px; flex-shrink: 0 }
+@media(max-width: 580px) {
+  .trecho { grid-template-columns: 1fr auto }
+  .trecho .par { grid-column: 1/-1 }
+  .semana { min-width: 980px }
+}

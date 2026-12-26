@@ -1,0 +1,35 @@
+services:
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/teacher_hub
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:-}
+      PROFESSOR_EMAIL: ${PROFESSOR_EMAIL:-}
+      PROFESSOR_PASSWORD: ${PROFESSOR_PASSWORD:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: teacher_hub
+      POSTGRES_USER: ${DB_USERNAME:?Defina DB_USERNAME no arquivo .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no arquivo .env}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+volumes:
+  pgdata:

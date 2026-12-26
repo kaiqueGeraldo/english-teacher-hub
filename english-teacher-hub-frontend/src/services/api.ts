@@ -1,0 +1,43 @@
+import type { Aluno, DadosAluno, Filtros, Pagina, Professor } from "@/types/aluno";
+
+export class ErroApi extends Error {
+  constructor(public codigo: string, mensagem: string, public campos?: Record<string, string>,
+    public conflitos?: { data: string; inicio: string; fim: string; motivo: string }[], public status?: number) {
+    super(mensagem);
+  }
+}
+
+export function mensagem(erro: unknown) {
+  return erro instanceof ErroApi ? erro.message : "Falha na conexão. Tente novamente.";
+}
+
+export async function api<T>(path: string, method = "GET", data?: unknown, signal?: AbortSignal): Promise<T> {
+  const res = await fetch("/api/" + path, {
+    method, signal, cache: "no-store",
+    ...(data ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) } : {}),
+  });
+  if (res.status === 401 && path !== "auth/login") window.location.replace("/login");
+  if (!res.ok) {
+    const erro = await res.json();
+    throw new ErroApi(erro.codigo, erro.mensagem, erro.campos, erro.conflitos, res.status);
+  }
+  return res.status === 204 ? undefined as T : res.json();
+}
+
+export const entrar = (email: string, senha: string) =>
+  api<Professor>("auth/login", "POST", { email, senha });
+export const sair = () => api<void>("auth/logout", "POST");
+
+export function listar({ nome, status, page }: Filtros, signal: AbortSignal) {
+  const params = new URLSearchParams({ page: String(page), size: "10" });
+  if (nome.trim()) params.set("nome", nome.trim());
+  if (status) params.set("status", status);
+  return api<Pagina>(`alunos?${params}`, "GET", undefined, signal);
+}
+
+export const obter = (id: string) => api<Aluno>(`alunos/${id}`);
+export const salvar = (dados: DadosAluno, atual?: Aluno) => atual
+  ? api<Aluno>(`alunos/${atual.id}`, "PUT", { ...dados, versao: atual.versao })
+  : api<Aluno>("alunos", "POST", dados);
+export const excluir = ({ id, versao }: Aluno) =>
+  api<void>(`alunos/${id}?versao=${versao}`, "DELETE");

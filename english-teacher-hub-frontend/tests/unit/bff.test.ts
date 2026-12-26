@@ -1,0 +1,75 @@
+import { NextRequest } from "next/server";
+import { beforeEach, expect, it, vi } from "vitest";
+import { GET, POST } from "@/app/api/[...path]/route";
+
+const origin = "http://localhost:3000";
+const ctx = (rota: string) => ({ params: Promise.resolve({ path: rota.split("/") }) });
+
+beforeEach(() => {
+  vi.stubEnv("APP_ORIGIN", origin);
+  vi.stubEnv("BACKEND_API_URL", "http://localhost:8080");
+});
+
+it("bloqueia login com origem externa ou ausente antes de chamar o backend", async () => {
+  const enviar = vi.fn();
+  vi.stubGlobal("fetch", enviar);
+  for (const headers of [new Headers(), new Headers({ origin: "https://externo.invalid" })]) {
+    const req = new NextRequest(origin + "/api/auth/login", { method: "POST", headers });
+    expect((await POST(req, ctx("auth/login"))).status).toBe(403);
+  }
+  expect(enviar).not.toHaveBeenCalled();
+});
+
+it("limita o JWT ao cookie privado de 24h em produção", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  const professor = { id: 1, email: "professor@example.invalid" };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ token: "teste", professor })));
+  const req = new NextRequest(origin + "/api/auth/login", { method: "POST", headers: { origin } });
+  const res = await POST(req, ctx("auth/login"));
+  expect(await res.json()).toEqual(professor);
+  expect(res.cookies.get("eth_session")).toMatchObject({
+    value: "teste", maxAge: 86400, httpOnly: true, sameSite: "lax", secure: true, path: "/",
+  });
+});
+
+it("usa somente o cookie para montar Authorization", async () => {
+  const enviar = vi.fn().mockResolvedValue(Response.json({ itens: [] }));
+  vi.stubGlobal("fetch", enviar);
+  const req = new NextRequest(origin + "/api/alunos?page=1", {
+    headers: { cookie: "eth_session=teste", authorization: "Bearer externo" },
+  });
+  await GET(req, ctx("alunos"));
+  const [url, opcoes] = enviar.mock.calls[0];
+  expect(url).toBe("http://localhost:8080/alunos?page=1");
+  expect(opcoes.headers.get("Authorization")).toBe("Bearer teste");
+  expect(opcoes.headers.has("Cookie")).toBe(false);
+});
+
+it("limpa a sessão mesmo com o token expirado", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
+  const req = new NextRequest(origin + "/api/auth/logout", {
+    method: "POST", headers: { origin, cookie: "eth_session=expirado" },
+  });
+  const res = await POST(req, ctx("auth/logout"));
+  expect(res.status).toBe(204);
+  expect(res.cookies.get("eth_session")).toMatchObject({ value: "", maxAge: 0 });
+});
+
+it("encaminha a referência recorrente e preserva conflitos sem expor outras rotas", async () => {
+  const ref = "r_00000000-0000-4000-a000-000000000001_2027-01-01";
+  const rota = `sessoes/${ref}/remarcacao`;
+  const conflito = { codigo: "INDISPONIVEL", mensagem: "Intervalo", conflitos: [
+    { data: "2027-01-01", inicio: "11:00", fim: "11:30", motivo: "INDISPONIVEL" },
+  ] };
+  const enviar = vi.fn().mockResolvedValue(Response.json(conflito, { status: 409 }));
+  vi.stubGlobal("fetch", enviar);
+  const req = new NextRequest(origin + "/api/" + rota, {
+    method: "POST", headers: { origin, cookie: "eth_session=teste" }, body: '{"revisao":1}',
+  });
+  expect((await POST(req, ctx(`sessoes/${ref}/registro`))).status).toBe(404);
+  const res = await POST(req, ctx(rota));
+  expect(res.status).toBe(409);
+  expect(await res.json()).toEqual(conflito);
+  expect(enviar).toHaveBeenCalledTimes(1);
+  expect(enviar.mock.calls[0][0]).toBe("http://localhost:8080/" + rota);
+});

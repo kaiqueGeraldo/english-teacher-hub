@@ -1,0 +1,33 @@
+import { brasileira, dias, horas, indice } from "@/lib/datas";
+import type { Operacao, Semana } from "@/types/agenda";
+
+const estados = { BLOQUEADO: "Bloqueado", LIVRE: "Livre", INTERVALO: "Intervalo" };
+
+export function QuadroSemana({ semana, abrir }: { semana: Semana; abrir: (op: Operacao) => void }) {
+  if (!semana.grade) return null;
+  const inicio = indice(semana.grade.inicio);
+  const linhas = horas.slice(inicio, indice(semana.grade.fim));
+  return <div className="rolagem" tabIndex={0} aria-label="Grade semanal" role="region">
+    <div className="semana" style={{ gridTemplateRows: `56px repeat(${linhas.length}, 48px)` }}>
+      <div className="cab hora">Hora</div>
+      {semana.dias.map(({ data }, i) =>
+        <div key={data} className="cab" aria-current={data === semana.hoje ? "date" : undefined}
+          style={{ gridColumn: i + 2, gridRow: 1 }}>
+          <span>{dias[i]}</span><strong>{brasileira(data).slice(0, 5)}</strong>
+        </div>)}
+      {linhas.map((hora, i) => <div key={hora} className="hora" style={{ gridRow: i + 2 }}>{hora}</div>)}
+      {semana.dias.map(({ data, blocos }, i) => blocos.map(({ inicio: de, fim, tipo, sessao }) => {
+        const faixa = de + " – " + fim;
+        const nome = sessao ? sessao.nome : estados[tipo];
+        return <button key={data + de} className={"bloco " + tipo}
+          title={nome + " · " + faixa} aria-label={nome + ", " + brasileira(data) + ", " + faixa}
+          style={{ gridColumn: i + 2, gridRow: `${indice(de) - inicio + 2} / span ${indice(fim) - indice(de)}`,
+            ...(sessao && { borderLeftColor: sessao.cor, backgroundColor: sessao.cor + "33" }) }}
+          onClick={() => abrir(sessao ? { tipo: "aula", aula: sessao }
+            : { tipo: "nova", data, horario: { inicio: de, fim }, fixa: false })}>
+          {sessao ? <><strong>{nome}</strong><span>{faixa}</span></> : nome}
+        </button>;
+      }))}
+    </div>
+  </div>;
+}

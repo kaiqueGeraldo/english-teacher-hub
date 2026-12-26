@@ -1,0 +1,21 @@
+export const niveis = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
+export const situacoes = { ATIVO: "Ativo", PAUSADO: "Pausado", INATIVO: "Inativo" };
+export type Status = keyof typeof situacoes;
+
+export type Professor = { id: number; email: string };
+
+export type DadosAluno = {
+  nome: string;
+  email: string | null;
+  whatsapp: string | null;
+  nivel: (typeof niveis)[number];
+  objetivo: string;
+  cor: string;
+  status: Status;
+  observacoes: string | null;
+  observacoesCombinado: string | null;
+};
+
+export type Aluno = DadosAluno & { id: string; versao: number };
+export type Pagina = { itens: Aluno[]; total: number; page: number; size: number };
+export type Filtros = { nome: string; status: Status | ""; page: number };

@@ -1,0 +1,56 @@
+# Contrato aprovado • v1
+
+Base pública do BFF `/api`. O BFF encaminha o caminho sem o prefixo para o Spring. JSON UTF-8, UUID como string, datas YYYY-MM-DD, horas HH:mm em America/Sao_Paulo. Dia ISO 1 segunda a 7 domingo, exibição iniciando no domingo. Listas paginadas usam page a partir de 0 e size padrão 20, máximo 100. Resposta com itens, page, size e total.
+
+Rotas privadas exceto login. Sucesso 200, criação 201 e saída ou exclusão 204. Erros com codigo, mensagem, campos opcionais e conflitos opcionais (data, inicio, fim, motivo). 400 para formato, 401 sem autenticação, 403 origem recusada, 404 recurso ausente, 409 conflito e 422 regra de negócio inválida. Códigos de conflito incluem SOBREPOSICAO, INDISPONIVEL, VERSAO_DESATUALIZADA, PLANO_PENDENTE, EXCECAO_EXISTENTE, ALUNO_VINCULADO e ESTADO_INVALIDO.
+
+## Identidade e alunos
+
+JWT HS256 de 24 horas, sem renovação ou revogação na v1. Cookie HttpOnly, SameSite=Lax, Secure em produção. Verificar Origin em todas as mutações.
+
+Login no Spring retorna `{token, professor: {id, email}}` e no BFF apenas `{id, email}`. ID do professor numérico. O BFF encerra a sessão com 204 mesmo após expiração. Erros de campo em `campos` como mapa de strings.
+
+Busca parcial por `nome` sem distinguir maiúsculas, ordenação por nome e id. Limites em caracteres para nome (150), email (254), whatsapp (30), objetivo (1000) e cada observação (5000). Opcionais vazios equivalem a null. Perfil e histórico ficam para fatias posteriores.
+
+| Método e caminho | Entrada e saída |
+| --- | --- |
+| POST /auth/login | email, senha → professor com id e email. O Spring entrega token ao BFF, que define o cookie e remove o token da resposta |
+| GET /auth/user | id, email |
+| POST /auth/logout | Limpar cookie mesmo se a sessão expirou |
+| GET /alunos | Query opcional `nome`, `status`, `page` e `size` → página de alunos |
+| POST /alunos | Dados de aluno → aluno com id e versao |
+| GET /alunos/{id} | Aluno completo |
+| PUT /alunos/{id} | Dados completos e versao atual → aluno atualizado |
+| DELETE /alunos/{id} | Query versao obrigatória. Bloquear se houver regra ou sessão, inclusive histórico |
+| GET /alunos/{id}/perfil | aluno, revisao, proximaAula com plano ou nula, ultimasDificuldades (três registros mais recentes com dificuldade, data e categorias), recorrencias atuais e futuras |
+| GET /alunos/{id}/historico | Página de sessões passadas, mais recentes primeiro, com plano, registro e referências de remarcação. Incluir pendentes projetadas |
+
+Dados obrigatórios de aluno incluem nome, nivel (A1, A2, B1, B2, C1, C2), objetivo, cor hexadecimal #RRGGBB e status (ATIVO, PAUSADO, INATIVO). Exigir pelo menos um contato entre whatsapp e email. observacoes e observacoesCombinado são textos opcionais. Só ATIVO pode receber novas aulas ou regras. Ver política de transição na arquitetura.
+
+## Agenda e acompanhamento (fatias 2 e 3)
+
+Na Fatia 2, listas retornam `{revisao, itens}`. Recursos individuais vêm junto com `revisao` na chave `grade`, `recorrencia` ou `sessao`. Alteração de fixo retorna `anterior` e `nova`, remarcação retorna `origem` e `destino`. Semana inclui `hoje` no fuso de negócio. Antes da primeira grade, `grade` é nula e os dias têm blocos vazios. Confirmar a proposta inicial com POST no domingo da semana atual. Cada bloco sem aula dura 30 minutos. Um bloco AULA abrange a sessão inteira na chave `sessao`.
+
+Consultas de agenda incluem revisao numérica. Toda mutação desta seção recebe revisao no corpo e retorna a nova revisao junto ao recurso. Após sucesso recarregar semana e perfil afetados. Em conflito manter dados digitados e oferecer atualização. Sem reenvio automático.
+
+| Método e caminho | Entrada e saída |
+| --- | --- |
+| GET /agenda/semana | Query inicio com domingo → inicio, fimExclusivo, grade, dias com data e blocos ordenados |
+| GET /agenda/livres | Mesma query → inicio, faixas livres agrupadas por data e texto pronto para copiar, sem dados pessoais |
+| GET /grades | Versões ordenadas com id, vigenteDesde, inicio, fim e faixas |
+| POST /grades | vigenteDesde, inicio, fim, faixas completas com diaSemana, inicio, fim e tipo LIVRE, INTERVALO ou BLOQUEADO → grade |
+| PUT /grades/{id} | Mesmos dados. Editar só versão futura sem mudar vigenteDesde → grade |
+| GET /recorrencias | Query alunoId opcional → itens com regras e vigências |
+| POST /recorrencias | alunoId, diaSemana, inicio, fim, desde e ateExclusivo opcional → regra com id |
+| POST /recorrencias/{id}/alteracoes | efetivaEm, diaSemana, inicio, fim → regra anterior encerrada e nova regra com anteriorId, herdando limite final |
+| POST /recorrencias/{id}/encerramento | efetivaEm → regra encerrada em limite exclusivo |
+| POST /sessoes | alunoId, data, inicio, fim, permitirForaDaGrade opcional (false por padrão) → sessão avulsa |
+| GET /sessoes/{ref} | Sessão completa, plano e registro opcionais |
+| POST /sessoes/{ref}/cancelamento | Apenas revisao → sessão CANCELADA |
+| POST /sessoes/{ref}/remarcacao | data, inicio, fim, permitirForaDaGrade opcional (false por padrão) → origem REMARCADA e destino AGENDADA |
+| PUT /sessoes/{ref}/planejamento | tema obrigatório, materiais e tarefa opcionais → sessão com plano |
+| PUT /sessoes/{ref}/registro | resumo obrigatório, avancos, dificuldades e categorias → sessão REALIZADA com registro. Permitir correção do registro |
+
+Bloco contém inicio, fim, tipo (BLOQUEADO, INTERVALO, LIVRE ou AULA). AULA contém sessão resumida com ref, id opcional, alunoId, nome, cor, data, inicio, fim, status e recorrenciaId opcional. Sessão detalhada acrescenta remarcadaDeId e destinoId opcionais, plano e registro. Usar ref estável `r_{uuidDaRegra}_{YYYY-MM-DD}` para raízes recorrentes inclusive materializadas e `s_{uuidDaSessao}` para avulsas e destinos. Resolver a raiz persistida primeiro. Sem raiz validar vigência e dia antes de projetar.
+
+Permitir plano, cancelamento e remarcação em AGENDADA. Apenas avulsas e remarcações pontuais podem ocupar INTERVALO ou BLOQUEADO com confirmação explícita e `permitirForaDaGrade: true`. Recorrências exigem LIVRE. Nunca permitir sobreposição. Remarcação para hoje ou dia posterior, inclusive em horário já passado hoje, com destino diferente da origem. Sem a confirmação, responder 409 INDISPONIVEL. A exceção não amplia os limites diários da grade. Registro a partir do início da aula em AGENDADA ou REALIZADA. CANCELADA e REMARCADA são terminais. Categorias de dificuldade sem duplicatas entre Speaking, Listening, Grammar, Vocabulary e Pronunciation. Exibir links de materiais apenas com protocolo HTTP ou HTTPS. A cópia de horários usa a área de transferência local com alternativa de seleção manual.

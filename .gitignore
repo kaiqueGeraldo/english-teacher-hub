@@ -1,0 +1,43 @@
+# Configuração local e credenciais
+.env*
+*.env
+!.env.example
+application-secret.*
+*.pem
+*.key
+*.p12
+*.jks
+
+# Java e Maven
+target/
+.mvn/wrapper/maven-wrapper.jar
+.classpath
+.project
+.settings/
+.factorypath
+.apt_generated/
+
+# Next.js, TypeScript e testes
+node_modules/
+.next/
+out/
+build/
+dist/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Ferramentas locais
+*.log
+*.log.*
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.DS_Store
+Thumbs.db
