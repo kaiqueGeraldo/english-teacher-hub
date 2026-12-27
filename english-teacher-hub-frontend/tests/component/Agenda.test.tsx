@@ -4,6 +4,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Materiais } from "@/components/Acompanhamento";
 import { CopiarLivres } from "@/components/CopiarLivres";
+import { SeletorSemana } from "@/components/SeletorSemana";
+import { Agenda } from "@/screens/Agenda";
 import { Dashboard } from "@/screens/Dashboard";
 import { HorariosFixos } from "@/components/HorariosFixos";
 import { PerfilAluno } from "@/screens/PerfilAluno";
@@ -130,20 +132,56 @@ it.each(["AGENDADA", "REALIZADA"] as const)("registra ou corrige aula %s com mú
   });
 });
 
-it("copia a resposta e oferece seleção manual sem vagas quando a área de transferência falha", async () => {
+it("navega por semana via teclado, fecha com Escape e atravessa o ano", async () => {
+  const user = userEvent.setup();
+  const navegar = vi.fn();
+  render(<SeletorSemana inicio={data} hoje={data} navegar={navegar} />);
+  const periodo = screen.getByText("27/12/2026 – 02/01/2027");
+  await user.click(periodo);
+  expect(document.activeElement?.getAttribute("aria-pressed")).toBe("true");
+  await user.keyboard("{ArrowUp}{Enter}");
+  expect(navegar).toHaveBeenCalledWith("2026-12-20");
+  await user.click(periodo);
+  await user.click(screen.getByLabelText("Próximo mês"));
+  expect(screen.getByText(/janeiro de 2027/i)).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(periodo);
+  await user.click(screen.getByText("Em 4 semanas"));
+  expect(navegar).toHaveBeenLastCalledWith("2027-01-24");
+});
+
+it.each([["planejar", "Planejamento"], ["registrar", "Registro da aula"]] as const)(
+  "abre automaticamente a aula no modo %s", async (modo, titulo) => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(Response.json(painel.semana))
+      .mockResolvedValueOnce(Response.json({ revisao: 1, itens: painel.grades }))
+      .mockResolvedValueOnce(Response.json({ revisao: 1, itens: painel.regras }))
+      .mockResolvedValueOnce(Response.json({ total: 1, itens: painel.alunos }))
+      .mockResolvedValueOnce(Response.json({ revisao: 1, sessao: aula })));
+    render(<Agenda referencia={aula.ref} dataInicial={data} modo={modo} />);
+    expect(await screen.findByRole("dialog", { name: titulo })).toBeTruthy();
+  });
+
+it("consulta a semana seguinte na prévia e só copia após comando explícito", async () => {
   const user = userEvent.setup();
   const escrever = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValueOnce()
     .mockRejectedValueOnce(new Error());
-  vi.stubGlobal("fetch", vi.fn()
-    .mockResolvedValueOnce(Response.json({ dias: [{}], texto: "08:00 às 10:00" }))
-    .mockResolvedValueOnce(Response.json({ dias: [], texto: "Sem vagas." })));
+  const consulta = vi.fn()
+    .mockResolvedValueOnce(Response.json({ dias: [], texto: "Sem vagas." }))
+    .mockResolvedValueOnce(Response.json({ dias: [{}], texto: "08:00 às 10:00" }));
+  vi.stubGlobal("fetch", consulta);
   render(<CopiarLivres inicio={data} />);
   await user.click(screen.getByRole("button"));
+  await user.click(await screen.findByText(/Ver próxima semana/));
+  expect(consulta.mock.calls[1][0]).toBe("/api/agenda/livres?inicio=2027-01-03");
+  expect(await screen.findByDisplayValue("08:00 às 10:00")).toBeTruthy();
+  expect(escrever).not.toHaveBeenCalled();
+  await user.click(screen.getByText("Copiar texto"));
   expect(escrever).toHaveBeenCalledWith("08:00 às 10:00");
   expect(screen.getByRole("status").textContent).toContain("copiados");
-  await user.click(screen.getByRole("button"));
-  expect(await screen.findByDisplayValue("Sem vagas.")).toBeTruthy();
-  expect(screen.getByRole("status").textContent).toContain("Sem vagas");
+  await user.click(screen.getByText("Copiar texto"));
+  expect(screen.getByRole("status").textContent).toContain("manualmente");
 });
 
 it("mostra plano, reforços e pagina o histórico", async () => {
@@ -165,11 +203,16 @@ it("mostra plano, reforços e pagina o histórico", async () => {
 it("abre o perfil e a aula pela lista de preparação do início", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
     hoje: data, revisao: 1, aulasHoje: [], pendenciasRegistro: [], proximasSemPlanejamento: [aula],
-    resumoSemana: { totalAulas: 1, realizadas: 0, restantes: 1, aulasHoje: 0, pendenciasRegistro: 0, alunosAtivos: 1 },
+    proximasAulas: [{ ...aula, nome: "Outro", temPlanejamento: true }],
+    distribuicaoSemana: Array.from({ length: 7 }, (_, i) => ({ data: deslocar(data, i), totalAulas: 0 })),
+    resumoSemana: { minutosSemanais: 90, semPlanoProximos7Dias: 1, totalAulas: 1, realizadas: 0, restantes: 1, aulasHoje: 0, pendenciasRegistro: 0, alunosAtivos: 1 },
   })));
   render(<Dashboard />);
   expect(await screen.findByText(/Seu dia está livre/)).toBeTruthy();
-  await userEvent.click(screen.getByText(/Sem plano/));
+  expect(screen.getByText("Sem plano (1)").getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByText("Outro")).toBeTruthy();
+  await userEvent.click(screen.getByText("Registros (0)"));
+  await userEvent.click(screen.getByText("Sem planejamento (7 dias)"));
   expect(screen.getByText("Teste").getAttribute("href")).toBe("/alunos/a");
   expect(screen.getByText("Planejar").getAttribute("href")).toContain("aula=r_teste");
 });
@@ -179,7 +222,7 @@ it("agrupa horários por aluno e permite buscar e editar uma regra", async () =>
   const segunda = { ...painel.regras[0], diaSemana: 1, id: "outra" };
   render(<HorariosFixos painel={{ ...painel, regras: [...painel.regras, segunda] }} editar={editar} />);
   await userEvent.click(screen.getByText("Horários fixos (2)"));
-  expect(screen.getAllByText("Teste")).toHaveLength(1);
+  expect(screen.getByText("Teste").getAttribute("href")).toBe("/alunos/a");
   const busca = screen.getByLabelText("Buscar por aluno");
   await userEvent.type(busca, "xyz");
   expect(screen.queryByText("SEG")).toBeNull();
@@ -207,6 +250,22 @@ it("envia dois dias em uma requisição e converte a data final inclusiva", asyn
     revisao: 1, alunoId: "a", desde: data, ateExclusivo: "2028-01-01",
     itens: [{ diaSemana: 3, inicio: "19:00", fim: "20:00" }, { diaSemana: 5, inicio: "20:00", fim: "21:00" }],
   });
+});
+
+it("suaviza apenas blocos livres já iniciados em São Paulo", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-27T10:00:00Z"));
+    render(<QuadroSemana abrir={vi.fn()} semana={{ ...painel.semana, dias: [{ data, blocos: [
+      { inicio: "07:00", fim: "07:30", tipo: "LIVRE", sessao: null },
+      { inicio: "07:30", fim: "08:00", tipo: "LIVRE", sessao: null },
+    ] }] }} />);
+    const [iniciado, futuro] = screen.getAllByText("Livre");
+    expect(iniciado.classList.contains("passado")).toBe(true);
+    expect(futuro.classList.contains("passado")).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("abre a célula livre com uma hora e identifica estados e remarcações", async () => {

@@ -159,7 +159,48 @@ dialog.painel-aula { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; bor
 }
 nav a[aria-current] { color: white; background: var(--green) }
 label, fieldset, .editor > *, .perfil section > * { min-width: 0 }
-.calendario { width: auto; max-width: 100% }
+.LIVRE.passado { background: #fafafa; color: #74797b }
+.inicio h2 { font-size: 1.15rem }
+.nova-aula { display: inline-flex; align-items: center; gap: 6px; padding: 0 16px; border-radius: 10px; min-height: 44px; font-size: 14px; font-weight: 600 }
+.indicadores { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px }
+.indicador { display: flex; flex-direction: column; align-items: start; justify-content: start; gap: 4px; text-align: left; padding: 15px; font-size: 14px; font-weight: 600; color: var(--ink) }
+.indicador > span { display: flex; gap: 8px; align-items: center }
+.indicador svg { width: 18px; height: 18px; flex-shrink: 0; color: var(--green) }
+.indicador strong { font-size: 30px; line-height: 1.2; font-variant-numeric: tabular-nums }
+.indicador small { font-size: 13px; color: var(--muted); font-weight: 500 }
+.indicador progress { height: 5px; width: 100%; accent-color: var(--green); margin-top: 3px }
+.indicador.atencao { background: #fff7e5; border-color: #f6dea8 }
+.atencao strong, .atencao svg { color: #945509 }
+:is(button,a).indicador:hover { border-color: var(--green) }
+.visao { display: grid; grid-template-columns: repeat(7,1fr); gap: 4px }
+.visao a { padding: 6px 0; text-align: center; border-radius: 10px; background: #f5f8f7; color: var(--muted); font-size: 13px }
+.visao strong { display: block; font-size: 18px }
+.visao a:hover { box-shadow: inset 0 0 0 1px var(--green) }
+.visao [aria-current] { color: white; background: var(--green) }
+.inicio button.chip[aria-pressed=true]::before { content: none }
+.periodo { position: relative; display: flex; align-items: center; gap: 4px; max-width: 100% }
+.periodo > button { padding-inline: 10px }
+.intervalo { font-variant-numeric: tabular-nums; padding-inline: 10px }
+.seletor { position: absolute; top: calc(100% + 6px); left: 0; z-index: 4; width: min(350px,92vw); max-height: 65dvh; overflow: auto; padding: 12px; box-shadow: 0 10px 34px #17363026 }
+.linha-mes { display: grid; grid-template-columns: repeat(7,1fr); width: 100%; gap: 0; padding: 0; text-align: center; min-height: 36px; align-items: center }
+button.linha-mes:hover, button.linha-mes:focus-visible { background: #dcf5ed }
+button.linha-mes[aria-pressed=true] { background: var(--green); color: white }
+.linha-mes span { margin: auto; line-height: 28px; width: 28px }
+.linha-mes [aria-current] { outline: 1px solid currentColor; border-radius: 50% }
+.outro-mes:not([aria-current]) { opacity: .55 }
+.atalhos { display: flex; border-top: 1px solid var(--line); margin-top: 10px }
+.atalhos button { color: var(--green); font-size: 12px; padding: 4px; flex: 1 }
+.atalhos button:hover { text-decoration: underline }
+@media(max-width: 960px) {
+  .indicadores { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+}
+@media(max-width: 480px) {
+  .indicador { padding: 12px; font-size: 13px }
+  .periodo > button, .intervalo { padding-inline: 5px; font-size: 12px; gap: 3px }
+  .intervalo svg:last-child { display: none }
+  .periodo { flex-wrap: wrap }
+  .visao a { font-size: 12px }
+}
 .toast { position: fixed; right: 4vw; bottom: 16px; z-index: 5; box-shadow: 0 4px 20px #17363029; padding: 6px 8px 6px 16px }
 .bloco { min-height: 0; overflow: hidden }
 .AULA { font-size: 11px; line-height: 1.35 }

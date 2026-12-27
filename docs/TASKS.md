@@ -72,6 +72,14 @@ O fluxo de CI em Linux inclui as etapas integradas. A execução do CI remoto n�
 - Node 24. Passaram npm run lint, npm run typecheck, npm test (28 testes), npm run build e git diff --check.
 - Por solicitação do responsável, sem Docker e Testcontainers nesta sessão. Pendentes aplicação da V4, consultas e transações em PostgreSQL real, inicialização e Playwright integrado. Auditoria profunda reservada para a próxima etapa.
 
+## Refinamento do dashboard e seletor de semana
+
+- Indicadores, distribuição de domingo a sábado e até cinco aulas futuras. Se faltam aulas na janela inicial, a API consulta em lote as próximas sessões e as chaves das raízes para completar a lista sem duplicar projeções.
+- Seletor semanal por teclado ou mouse, contraste dos blocos livres por horário de São Paulo, perfil nos fixos e prévia de compartilhamento com consulta da semana seguinte.
+- JDK 21 isolado e Maven offline com package e seleção de DadosAlunoTest, JwtServiceTest, FatiaUmMvcTest, CalendarioTest, AcompanhamentoTest e OperacionalTest. JAR gerado e 21 testes unitários e MVC aprovados.
+- Node 24. Passaram lint, typecheck, 32 testes Vitest, build de produção e git diff --check. Cobertura de abertura automática do painel, virada de ano, início exato de bloco livre e cópia explícita.
+- V1 a V4 intactas. Sem Docker ou Testcontainers por solicitação do responsável. Consultas novas em PostgreSQL e validação visual integrada no navegador permanecem pendentes. Auditoria profunda reservada para a etapa dedicada.
+
 ## Verificação de entrega
 
 Por fatia, executar Maven verify com JDK 21 e Testcontainers PostgreSQL, instalação npm pelo lockfile com Node 24, lint, typecheck, testes unitários e de componentes, build e Playwright integrado com banco descartável. Conferir desktop, celular, teclado e datas em navegador com fuso diferente de São Paulo. Validar Compose e inicialização sem dados de demonstração por padrão. Registrar falhas e limitações no relatório da entrega.

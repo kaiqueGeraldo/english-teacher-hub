@@ -48,6 +48,23 @@ public class AgendaRepository {
         return consulta.getResultList();
     }
 
+    public List<Sessao> proximas(LocalDate desde, int limite) {
+        return em.createQuery("""
+                from Sessao where data >= :desde and status = :estado order by data, inicio
+                """, Sessao.class).setParameter("desde", desde).setParameter("estado", Estado.AGENDADA)
+                .setMaxResults(limite).getResultList();
+    }
+
+    public record Raiz(UUID recorrenciaId, LocalDate data) {}
+
+    public Set<Raiz> raizes(LocalDate desde, LocalDate ate) {
+        var consulta = em.createQuery("""
+                select recorrenciaId, data from Sessao where recorrenciaId is not null and data >= :desde
+                """ + (ate == null ? "" : " and data <= :ate"), Raiz.class).setParameter("desde", desde);
+        if (ate != null) consulta.setParameter("ate", ate);
+        return new HashSet<>(consulta.getResultList());
+    }
+
     public Sessao raiz(UUID regra, LocalDate data) {
         return em.createQuery("from Sessao where recorrenciaId = :id and data = :data", Sessao.class)
                 .setParameter("id", regra).setParameter("data", data).getSingleResultOrNull();

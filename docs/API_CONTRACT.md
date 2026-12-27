@@ -30,7 +30,7 @@ Dados obrigatórios de aluno incluem nome, nivel (A1, A2, B1, B2, C1, C2), objet
 
 ## Início
 
-GET /dashboard → {hoje, revisao, resumoSemana, aulasHoje, pendenciasRegistro, proximasSemPlanejamento}. Listas no formato de aula resumida, sem textos pedagógicos. Domingo a sábado, excluindo cancelamentos e origens remarcadas. resumoSemana contém totalAulas, realizadas, restantes (agendadas ainda por iniciar na semana), aulasHoje, pendenciasRegistro (total global de agendadas já iniciadas) e alunosAtivos. Aulas de hoje em ordem de início, dez pendências mais recentes e agendadas sem plano em ordem crescente nos próximos sete dias, até o mesmo horário inclusive.
+GET /dashboard → {hoje, revisao, resumoSemana, aulasHoje, pendenciasRegistro, proximasSemPlanejamento, distribuicaoSemana, proximasAulas}. Listas no formato de aula resumida, sem textos pedagógicos. Domingo a sábado, excluindo cancelamentos e origens remarcadas. resumoSemana contém totalAulas, realizadas, restantes (agendadas ainda por iniciar na semana), aulasHoje, pendenciasRegistro (total global de agendadas já iniciadas), alunosAtivos, minutosSemanais (soma das durações de realizadas e agendadas) e semPlanoProximos7Dias (tamanho da lista de preparação). distribuicaoSemana contém sete itens {data, totalAulas, realizadas, agendadas}, de domingo a sábado, incluindo dias vazios e contando pendentes como agendadas. proximasAulas traz até cinco AGENDADA com início estritamente futuro, em ordem crescente, sem limite de sete dias. Aulas de hoje em ordem de início, dez pendências mais recentes e agendadas sem plano em ordem crescente nos próximos sete dias, até o mesmo horário inclusive.
 
 ## Agenda e acompanhamento (fatias 2 e 3)
 

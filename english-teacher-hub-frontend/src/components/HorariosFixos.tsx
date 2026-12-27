@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { Repeat2, X } from "lucide-react";
 import { brasileira, deslocar, dias } from "@/lib/datas";
@@ -37,7 +38,7 @@ export function HorariosFixos({ painel, editar }: { painel: Painel; editar: (r: 
         onChange={e => buscar(e.target.value)} />
       {!alunos.length && <p className="muted mt-4">{busca ? "Nenhum aluno encontrado." : "Use Nova aula e Toda semana para criar um horário."}</p>}
       {alunos.map(a => <section className="mt-4 space-y-2" key={a.id}>
-        <h3 className="font-semibold wrap-anywhere">{a.nome}</h3>
+        <h3 className="font-semibold wrap-anywhere"><Link className="hover:underline text-(--green)" href={"/alunos/" + a.id}>{a.nome}</Link></h3>
         {grupos.get(a.id)?.map(r => <button key={r.id} className="neutro w-full text-left justify-start!"
           onClick={() => { dialog.current?.close(); editar(r); }}><LinhaFixa regra={r} /></button>)}
       </section>)}

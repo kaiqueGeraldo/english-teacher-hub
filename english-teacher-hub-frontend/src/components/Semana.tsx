@@ -1,9 +1,21 @@
-import { brasileira, dias, horas, indice, umaHora } from "@/lib/datas";
+import { useEffect, useState } from "react";
+import { brasileira, hojeSP, dias, horas, indice, umaHora } from "@/lib/datas";
 import type { Operacao, Semana } from "@/types/agenda";
+
+const relogio = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
 
 const estados = { BLOQUEADO: "Bloqueado", LIVRE: "Livre", INTERVALO: "Intervalo" };
 
 export function QuadroSemana({ semana, abrir }: { semana: Semana; abrir: (op: Operacao) => void }) {
+  const [agora, atualizar] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => atualizar(new Date()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+  const hoje = hojeSP(agora);
+  const horaAtual = relogio.format(agora);
   if (!semana.grade) return null;
   const inicio = indice(semana.grade.inicio);
   const linhas = horas.slice(inicio, indice(semana.grade.fim));
@@ -11,12 +23,13 @@ export function QuadroSemana({ semana, abrir }: { semana: Semana; abrir: (op: Op
     <div className="semana" style={{ gridTemplateRows: `56px repeat(${linhas.length}, 42px)` }}>
       <div className="cab hora">Hora</div>
       {semana.dias.map(({ data }, i) =>
-        <div key={data} className="cab" aria-current={data === semana.hoje ? "date" : undefined}
+        <div key={data} className="cab" aria-current={data === hoje ? "date" : undefined}
           style={{ gridColumn: i + 2, gridRow: 1 }}>
           <span>{dias[i]}</span><strong>{brasileira(data).slice(0, 5)}</strong>
         </div>)}
       {linhas.map((hora, i) => <div key={hora} className="hora" style={{ gridRow: i + 2 }}>{hora}</div>)}
       {semana.dias.map(({ data, blocos }, i) => blocos.map(({ inicio: de, fim, tipo, sessao }) => {
+        const passado = tipo === "LIVRE" && (data < hoje || (data === hoje && de <= horaAtual));
         const faixa = de + " – " + fim;
         const nome = sessao ? sessao.nome : estados[tipo];
         const feita = sessao?.status === "REALIZADA";
@@ -24,8 +37,8 @@ export function QuadroSemana({ semana, abrir }: { semana: Semana; abrir: (op: Op
         const status = feita ? "✓ Concluída" : sessao?.pendente ? "Pendente" : sessao?.temPlanejamento ? "Planejada" : "";
         const mudou = sessao?.remarcacoesCount;
         const selo = mudou ? "↻ " + (mudou > 1 ? mudou + "x" : "Remarcada") : "";
-        const info = [nome, brasileira(data), faixa, status, selo].filter(Boolean).join(", ");
-        return <button key={data + de} className={["bloco", tipo, curta && "curta", feita && "feita", sessao?.pendente && "pendente"].filter(Boolean).join(" ")}
+        const info = [nome, passado && 'horário passado', brasileira(data), faixa, status, selo].filter(Boolean).join(", ");
+        return <button key={data + de} className={["bloco", tipo, passado && "passado", curta && "curta", feita && "feita", sessao?.pendente && "pendente"].filter(Boolean).join(" ")}
           title={info} aria-label={info}
           style={{ gridColumn: i + 2, gridRow: `${indice(de) - inicio + 2} / span ${indice(fim) - indice(de)}`,
             ...(sessao && { borderLeftColor: sessao.cor, backgroundColor: sessao.cor + (feita ? "14" : "33") }) }}

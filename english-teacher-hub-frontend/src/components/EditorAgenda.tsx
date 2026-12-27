@@ -29,7 +29,7 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
   const regra = op.tipo === "regra" ? op.regra : regras.find(r => r.id === aula?.recorrenciaId);
   const [modo, setModo] = useState<keyof typeof titulos>(
     op.tipo === "grade" ? "grade" : op.tipo === "regra" ? "alterar" :
-    op.tipo === "aula" ? (aula?.status === "REALIZADA" || aula?.pendente ? "registrar" : "planejar") : op.fixa ? "fixa" : "avulsa");
+    op.tipo === "aula" ? (op.aula.status === "REALIZADA" ? "registrar" : op.modo ?? (op.aula.pendente ? "registrar" : "planejar")) : op.fixa ? "fixa" : "avulsa");
   const [grade, setGrade] = useState(op.tipo === "grade" ? op.grade : proposta(semana.inicio));
   const [alunoId, setAluno] = useState("");
   const [data, setData] = useState(op.tipo === "nova" ? op.data : hojeSP());

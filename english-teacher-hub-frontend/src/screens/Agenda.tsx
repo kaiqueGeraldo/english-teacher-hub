@@ -3,7 +3,8 @@
 import { useToast } from "@/components/Toast";
 import { HorariosFixos } from "@/components/HorariosFixos";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, Plus, Settings2 } from "lucide-react";
+import { Plus, Settings2 } from "lucide-react";
+import { SeletorSemana } from "@/components/SeletorSemana";
 import { CopiarLivres } from "@/components/CopiarLivres";
 import { EditorAgenda } from "@/components/EditorAgenda";
 import { QuadroSemana } from "@/components/Semana";
@@ -12,18 +13,23 @@ import { useAgenda } from "@/hooks/useAgenda";
 import { brasileira, deslocar, domingo, hojeSP, umaHora } from "@/lib/datas";
 import type { Operacao } from "@/types/agenda";
 
-export function Agenda({ dataInicial, referencia }: { dataInicial?: string; referencia?: string }) {
+export function Agenda({ dataInicial, referencia, nova, modo }: {
+  dataInicial?: string; referencia?: string; nova?: boolean; modo?: "registrar" | "planejar";
+}) {
   const { painel, erro, lendo, atualizar } = useAgenda(dataInicial);
   const [op, abrir] = useState<Operacao>();
   const { toast, anunciar } = useToast();
-  const [atalho, definirAtalho] = useState(referencia);
+  const [atalho, definirAtalho] = useState(nova ? "nova" : referencia);
   const falha = erro && <div role="alert">{erro} <button className="neutro"
     onClick={() => atualizar(painel?.semana.inicio ?? domingo(hojeSP()))}>Atualizar agenda</button></div>;
   if (!painel) return falha || <p role="status">Carregando agenda…</p>;
   const { semana, grades } = painel;
   const { hoje, inicio, grade } = semana;
-  const selecionada = atalho && semana.dias.flatMap(d => d.blocos).find(b => b.sessao?.ref === atalho)?.sessao;
-  const editor: Operacao | undefined = op ?? (selecionada ? { tipo: "aula", aula: selecionada } : undefined);
+  const criar: Operacao = { tipo: "nova", fixa: false, data: hoje,
+    horario: umaHora(grades.filter(g => g.vigenteDesde <= hoje).at(-1)?.inicio ?? "07:00") };
+  const selecionada = atalho && atalho !== "nova" && semana.dias.flatMap(d => d.blocos).find(b => b.sessao?.ref === atalho)?.sessao;
+  const editor: Operacao | undefined = op ?? (selecionada
+    ? { tipo: "aula", aula: selecionada, modo } : atalho === "nova" && grade ? criar : undefined);
   const atual = domingo(hoje);
   const futuras = grades.filter(g => g.vigenteDesde > hoje);
   let vigencia = inicio > atual ? inicio : deslocar(atual, 7);
@@ -52,14 +58,12 @@ export function Agenda({ dataInicial, referencia }: { dataInicial?: string; refe
         {grades.length > 0 && <button className="neutro" onClick={() => abrir({ tipo: "grade",
           grade: { ...modelo, id: undefined, vigenteDesde: vigencia },
         })}><Settings2 />Nova disponibilidade</button>}
-        {grade && <button className="primario" onClick={() => abrir({ tipo: "nova", fixa: false,
-          data: hojeSP(), horario: umaHora(grades.filter(g => g.vigenteDesde <= hoje).at(-1)?.inicio ?? grade.inicio),
-        })}><Plus />Nova aula</button>}
+        {grade && <button className="primario" onClick={() => abrir(criar)}><Plus />Nova aula</button>}
       </div>
     </div>
     {falha}
     {toast}
-    {atalho && !selecionada && <p role="alert">A aula não está mais disponível nesta semana.</p>}
+    {atalho && atalho !== "nova" && !selecionada && <p role="alert">A aula não está mais disponível nesta semana.</p>}
     {!grades.length ? <div className="lista vazio">
       <h2>Configure sua primeira semana</h2>
       <p>Segunda a sexta, das 07:00 às 21:00, com intervalo das 11:00 às 12:30.<br />
@@ -67,15 +71,8 @@ export function Agenda({ dataInicial, referencia }: { dataInicial?: string; refe
       <button className="primario" onClick={() => abrir({ tipo: "grade", grade: proposta(atual) })}>Configurar grade</button>
     </div> : <>
       <div className="acoes justify-between">
-        <h2 aria-live="polite">{brasileira(inicio)} a {brasileira(deslocar(inicio, 6))}</h2>
-        <div className="acoes">
-          <CopiarLivres key={inicio + semana.revisao} inicio={inicio} />
-          <input type="date" className="calendario" aria-label="Ir para a semana de" key={inicio}
-            defaultValue={inicio} onChange={e => { if (e.target.value) navegar(domingo(e.target.value)); }} />
-          <button className="neutro" aria-label="Semana anterior" onClick={() => navegar(deslocar(inicio, -7))}><ChevronLeft /></button>
-          <button className="neutro" onClick={() => navegar(domingo(hojeSP()))}>Hoje</button>
-          <button className="neutro" aria-label="Próxima semana" onClick={() => navegar(deslocar(inicio, 7))}><ChevronRight /></button>
-        </div>
+        <SeletorSemana inicio={inicio} hoje={hoje} navegar={navegar} />
+        <CopiarLivres key={inicio + semana.revisao} inicio={inicio} />
       </div>
       <div className="acoes">
         {futuras.length > 0 && <details><summary>Editar grades futuras</summary>

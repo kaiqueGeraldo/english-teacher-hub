@@ -44,13 +44,32 @@ class OperacionalTest {
         when(historico.pendencias(instante)).thenReturn(new HistoricoRepository.Pendencias(List.of(pendente), 15));
         when(alunos.countByStatus(StatusAluno.ATIVO)).thenReturn(2L);
         var painel = new DashboardService(banco, historico, alunos).consultar(instante);
-        assertEquals(new DashboardService.Resumo(4, 1, 2, 4, 15, 2), painel.resumoSemana());
+        assertEquals(new DashboardService.Resumo(4, 1, 2, 4, 15, 2, 240, 3), painel.resumoSemana());
+        assertEquals(7, painel.distribuicaoSemana().size());
+        assertEquals(new DashboardService.Dia(dia, 4, 1, 3), painel.distribuicaoSemana().get(3));
+        assertEquals(5, painel.proximasAulas().size());
+        assertEquals(12, painel.proximasAulas().getFirst().inicio().getHour());
         assertEquals(List.of(9, 10, 12, 14), painel.aulasHoje().stream().map(a -> a.inicio().getHour()).toList());
         assertTrue(painel.aulasHoje().get(2).temPlanejamento());
         assertEquals(3, painel.proximasSemPlanejamento().size());
         assertEquals(14, painel.proximasSemPlanejamento().getFirst().inicio().getHour());
         verify(banco).alunos(anySet());
         verify(banco).planejadas(anyList());
+    }
+
+    @Test void buscaAlemDeSeteDiasESuprimeRaizCancelada() {
+        var historico = mock(HistoricoRepository.class);
+        var desde = dia.plusWeeks(10);
+        var fixa = regra(desde, 9);
+        when(banco.regras(null)).thenReturn(List.of(fixa));
+        when(banco.raizes(dia.plusDays(8), null)).thenReturn(Set.of(new AgendaRepository.Raiz(fixa.getId(), desde)));
+        when(banco.alunos(Set.of(id))).thenReturn(Map.of(id, aluno));
+        when(historico.pendencias(any())).thenReturn(new HistoricoRepository.Pendencias(List.of(), 0));
+        var painel = new DashboardService(banco, historico, mock(AlunoRepository.class)).consultar(dia.atTime(12, 0));
+        assertTrue(painel.proximasSemPlanejamento().isEmpty());
+        assertEquals(5, painel.proximasAulas().size());
+        assertEquals(desde.plusWeeks(1), painel.proximasAulas().getFirst().data());
+        assertEquals(desde.plusWeeks(5), painel.proximasAulas().getLast().data());
     }
 
     @Test void inativacaoExigeRevisaoECancelaSomenteAgendadas() {

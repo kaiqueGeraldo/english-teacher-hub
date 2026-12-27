@@ -22,7 +22,7 @@ export type Painel = {
 export type Operacao =
   | { tipo: "grade"; grade: Grade }
   | { tipo: "nova"; data: string; horario: Horario; fixa: boolean }
-  | { tipo: "aula"; aula: Aula }
+  | { tipo: "aula"; aula: Aula; modo?: "planejar" | "registrar" }
   | { tipo: "regra"; regra: Regra };
 export const categorias = ["Speaking", "Listening", "Grammar", "Vocabulary", "Pronunciation"] as const;
 export type Plano = { tema: string; materiais: string | null; tarefa: string | null };

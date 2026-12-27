@@ -6,7 +6,9 @@ import type { Pagina } from "@/types/aluno";
 export type DashboardDados = {
   hoje: string; revisao: number;
   resumoSemana: { totalAulas: number; realizadas: number; restantes: number; aulasHoje: number;
-    pendenciasRegistro: number; alunosAtivos: number };
+    pendenciasRegistro: number; alunosAtivos: number; minutosSemanais: number; semPlanoProximos7Dias: number };
+  distribuicaoSemana: { data: string; totalAulas: number; realizadas: number; agendadas: number }[];
+  proximasAulas: Aula[];
   aulasHoje: Aula[]; pendenciasRegistro: Aula[]; proximasSemPlanejamento: Aula[];
 };
 
@@ -45,4 +47,5 @@ export const perfil = (id: string, signal: AbortSignal) =>
   api<Perfil>("alunos/" + id + "/perfil", "GET", undefined, signal);
 export const historico = (id: string, page: number, signal: AbortSignal) =>
   api<Historico>("alunos/" + id + "/historico?page=" + page + "&size=10", "GET", undefined, signal);
-export const livres = (inicio: string) => api<Livres>("agenda/livres?inicio=" + inicio);
+export const livres = (inicio: string, signal?: AbortSignal) =>
+  api<Livres>("agenda/livres?inicio=" + inicio, "GET", undefined, signal);
