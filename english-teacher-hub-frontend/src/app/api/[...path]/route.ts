@@ -8,6 +8,7 @@ const ref = `(?:s_${uuid}|r_${uuid}_[0-9]{4}-[0-9]{2}-[0-9]{2})`;
 const agenda: Record<string, RegExp> = {
   GET: new RegExp(`^(?:dashboard|agenda/(?:semana|livres)|alunos/${uuid}/(?:perfil|historico|impacto-inativacao)|grades|recorrencias|sessoes/${ref})$`),
   POST: new RegExp(`^(?:grades|recorrencias|recorrencias/lote|recorrencias/${uuid}/(?:alteracoes|encerramento)|sessoes|sessoes/${ref}/(?:cancelamento|remarcacao))$`),
+  DELETE: new RegExp(`^grades/${uuid}$`),
   PUT: new RegExp(`^(?:grades/${uuid}|sessoes/${ref}/(?:planejamento|registro))$`),
 };
 const aluno = /^alunos\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;

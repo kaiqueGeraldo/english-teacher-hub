@@ -107,6 +107,16 @@ class FatiaUmMvcTest {
     }
 
     @Test
+    void excluirGradeExigeRevisao() throws Exception {
+        var id = UUID.randomUUID();
+        var bearer = "Bearer " + jwt.emitir();
+        mvc.perform(delete("/grades/" + id).header("Authorization", bearer)).andExpect(status().isBadRequest());
+        mvc.perform(delete("/grades/" + id + "?revisao=7").header("Authorization", bearer))
+                .andExpect(status().isNoContent());
+        verify(grades).excluir(id, 7L);
+    }
+
+    @Test
     void exigeBearerMesmoComCookieEPermiteLogin() throws Exception {
         var professor = mock(Professor.class);
         when(professor.getId()).thenReturn(1L);

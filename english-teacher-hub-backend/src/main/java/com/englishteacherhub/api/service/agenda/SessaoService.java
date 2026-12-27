@@ -226,8 +226,11 @@ public class SessaoService {
 
     static Livres exportar(Semana semana, LocalDateTime agora) {
         var dias = new ArrayList<DiaLivre>();
-        var texto = new StringBuilder("Horários livres (horário de Brasília)");
-        var formato = java.time.format.DateTimeFormatter.ofPattern("EEEE, dd/MM/yyyy", Locale.forLanguageTag("pt-BR"));
+        var formato = java.time.format.DateTimeFormatter.ofPattern("dd/MM");
+        var nomes = List.of("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo");
+        var texto = new StringBuilder("Olá! Estes são meus *horários livres de ")
+                .append(semana.inicio().format(formato)).append(" a ")
+                .append(semana.inicio().plusDays(6).format(formato)).append("* (horário de Brasília).");
         for (var dia : semana.dias()) {
             var vagas = new ArrayList<Vaga>();
             for (var bloco : dia.blocos()) {
@@ -239,9 +242,12 @@ public class SessaoService {
             }
             if (vagas.isEmpty()) continue;
             dias.add(new DiaLivre(dia.data(), vagas));
-            texto.append("\n").append(dia.data().format(formato)).append(": ");
-            texto.append(String.join(", ", vagas.stream().map(v -> v.inicio() + " às " + v.fim()).toList()));
+            texto.append("\n\n*").append(nomes.get(dia.data().getDayOfWeek().getValue() - 1))
+                    .append(" (").append(dia.data().format(formato)).append(")*");
+            for (var vaga : vagas)
+                texto.append("\n• ").append(vaga.inicio()).append(" às ").append(vaga.fim());
         }
+        texto.append("\n\nQual desses horários fica melhor para você?");
         return new Livres(semana.revisao(), semana.inicio(), dias,
                 dias.isEmpty() ? "Não há horários livres nesta semana." : texto.toString());
     }

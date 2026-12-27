@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, expect, it, vi } from "vitest";
-import { GET, POST, PUT } from "@/app/api/[...path]/route";
+import { DELETE, GET, POST, PUT } from "@/app/api/[...path]/route";
 
 const origin = "http://localhost:3000";
 const ctx = (rota: string) => ({ params: Promise.resolve({ path: rota.split("/") }) });
@@ -72,6 +72,19 @@ it("encaminha a referência recorrente e preserva conflitos sem expor outras rot
   expect(await res.json()).toEqual(conflito);
   expect(enviar).toHaveBeenCalledTimes(1);
   expect(enviar.mock.calls[0][0]).toBe("http://localhost:8080/" + rota);
+});
+
+it("encaminha a revisão na exclusão de uma grade e devolve 204", async () => {
+  const rota = "grades/00000000-0000-4000-a000-000000000001";
+  const enviar = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", enviar);
+  const req = new NextRequest(origin + "/api/" + rota + "?revisao=8", {
+    method: "DELETE", headers: { origin, cookie: "eth_session=teste" },
+  });
+  expect((await DELETE(req, ctx("grades"))).status).toBe(404);
+  expect((await DELETE(req, ctx(rota))).status).toBe(204);
+  expect(enviar.mock.calls[0][0]).toBe("http://localhost:8080/" + rota + "?revisao=8");
+  expect(enviar.mock.calls[0][1].method).toBe("DELETE");
 });
 
 it("permite apenas os métodos previstos para acompanhamento e exportação", async () => {

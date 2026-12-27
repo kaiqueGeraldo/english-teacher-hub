@@ -14,7 +14,7 @@ public final class DadosAgenda {
     public record Trecho(@Min(1) @Max(7) int diaSemana, @NotNull Tipo tipo,
             @NotNull @JsonFormat(pattern = "HH:mm") LocalTime inicio,
             @NotNull @JsonFormat(pattern = "HH:mm") LocalTime fim) {}
-    public record Disponibilidade(@NotNull @PositiveOrZero Long revisao, @NotNull LocalDate vigenteDesde,
+    public record Disponibilidade(@NotNull @PositiveOrZero Long revisao, LocalDate vigenteDesde,
             @NotNull @JsonFormat(pattern = "HH:mm") LocalTime inicio,
             @NotNull @JsonFormat(pattern = "HH:mm") LocalTime fim,
             @NotNull List<@Valid @NotNull Trecho> faixas) {}

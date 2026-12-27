@@ -169,18 +169,22 @@ it("consulta a semana seguinte na prévia e só copia após comando explícito",
     .mockRejectedValueOnce(new Error());
   const consulta = vi.fn()
     .mockResolvedValueOnce(Response.json({ dias: [], texto: "Sem vagas." }))
-    .mockResolvedValueOnce(Response.json({ dias: [{}], texto: "08:00 às 10:00" }));
+    .mockResolvedValueOnce(Response.json({ dias: [{ data: "2027-01-04", faixas: [{ inicio: "08:00", fim: "10:00" }] }], texto: "Mensagem original" }));
   vi.stubGlobal("fetch", consulta);
   render(<CopiarLivres inicio={data} />);
   await user.click(screen.getByRole("button"));
   await user.click(await screen.findByText(/Ver próxima semana/));
   expect(consulta.mock.calls[1][0]).toBe("/api/agenda/livres?inicio=2027-01-03");
-  expect(await screen.findByDisplayValue("08:00 às 10:00")).toBeTruthy();
+  expect(await screen.findByText("08:00 às 10:00")).toBeTruthy();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  await user.click(screen.getByText("Editar texto"));
+  await user.type(screen.getByDisplayValue("Mensagem original"), " editada");
+  await user.click(screen.getByText("Resumo visual"));
   expect(escrever).not.toHaveBeenCalled();
-  await user.click(screen.getByText("Copiar texto"));
-  expect(escrever).toHaveBeenCalledWith("08:00 às 10:00");
+  await user.click(screen.getByText("Copiar para WhatsApp"));
+  expect(escrever).toHaveBeenCalledWith("Mensagem original editada");
   expect(screen.getByRole("status").textContent).toContain("copiados");
-  await user.click(screen.getByText("Copiar texto"));
+  await user.click(screen.getByText("Copiar para WhatsApp"));
   expect(screen.getByRole("status").textContent).toContain("manualmente");
 });
 
@@ -210,6 +214,7 @@ it("abre o perfil e a aula pela lista de preparação do início", async () => {
   render(<Dashboard />);
   expect(await screen.findByText(/Seu dia está livre/)).toBeTruthy();
   expect(screen.getByText("Sem plano (1)").getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByText(/Ver semana completa/).getAttribute("href")).toBe("/agenda");
   expect(screen.getByText("Outro")).toBeTruthy();
   await userEvent.click(screen.getByText("Registros (0)"));
   await userEvent.click(screen.getByText("Sem planejamento (7 dias)"));
@@ -277,4 +282,48 @@ it("abre a célula livre com uma hora e identifica estados e remarcações", asy
   expect(screen.getByRole("button", { name: /Pendente.*↻ 2x/ })).toBeTruthy();
   await userEvent.click(screen.getByText("Livre"));
   expect(abrir).toHaveBeenCalledWith({ tipo: "nova", data, fixa: false, horario: { inicio: "07:00", fim: "08:00" } });
+});
+
+it("edita a disponibilidade vigente e confirma exclusão futura com revisão", async () => {
+  const user = userEvent.setup();
+  const enviar = vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", enviar);
+  const futura = { ...proposta(deslocar(data, 7)), id: "futura", fim: "22:00" };
+  render(<EditorAgenda op={{ tipo: "grade", grade }} painel={{ ...painel, grades: [grade, futura] }}
+    fechar={vi.fn()} atualizar={vi.fn()} />);
+  expect(screen.queryByLabelText("Domingo de início")).toBeNull();
+  await user.selectOptions(screen.getAllByLabelText("Fim")[0], "21:30");
+  await user.click(screen.getByText("Editar"));
+  expect(screen.getAllByLabelText<HTMLSelectElement>("Fim")[0].value).toBe("22:00");
+  await user.click(screen.getByText("Voltar à atual"));
+  expect(screen.getAllByLabelText<HTMLSelectElement>("Fim")[0].value).toBe("21:30");
+  await user.click(screen.getByText("Excluir"));
+  expect(enviar).not.toHaveBeenCalled();
+  await user.click(screen.getByText("Confirmar exclusão"));
+  expect(enviar).toHaveBeenCalledWith("/api/grades/futura?revisao=1", expect.objectContaining({ method: "DELETE" }));
+});
+
+it("abre a versão atual mesmo ao navegar em uma semana futura", async () => {
+  const user = userEvent.setup();
+  const vigente = { ...grade, id: "base", vigenteDesde: deslocar(data, -7) };
+  const inicio = deslocar(data, 7);
+  const futura = { ...proposta(inicio), id: "futura", fim: "22:00" };
+  const consultar = vi.fn()
+    .mockResolvedValueOnce(Response.json({ ...painel.semana, inicio, grade: futura }))
+    .mockResolvedValueOnce(Response.json({ revisao: 1, itens: [vigente, futura] }))
+    .mockResolvedValueOnce(Response.json({ revisao: 1, itens: painel.regras }))
+    .mockResolvedValueOnce(Response.json({ total: 1, itens: painel.alunos }))
+    .mockResolvedValueOnce(Response.json({ codigo: "INDISPONIVEL", mensagem: "Conflito" }, { status: 409 }));
+  vi.stubGlobal("fetch", consultar);
+  render(<Agenda dataInicial={inicio} />);
+  await user.click(await screen.findByRole("button", { name: "Disponibilidade" }));
+  expect(screen.getAllByLabelText<HTMLSelectElement>("Fim")[0].value).toBe("21:00");
+  await user.click(screen.getByLabelText(/Aplicar a partir/));
+  expect(screen.getByLabelText<HTMLInputElement>("Domingo de início").value).toBe(deslocar(data, 14));
+  await user.click(screen.getByLabelText(/Aplicar a partir/));
+  await user.click(screen.getByText("Salvar"));
+  expect(consultar.mock.calls[4][0]).toBe("/api/grades");
+  expect(consultar.mock.calls[4][1].method).toBe("POST");
+  expect(JSON.parse(consultar.mock.calls[4][1].body)).toEqual({ ...grade, revisao: 1 });
+  expect(await screen.findByRole("alert")).toBeTruthy();
 });

@@ -42,7 +42,7 @@ final class Calendario {
 
     static void validar(Disponibilidade dados) {
         horario(dados.inicio(), dados.fim());
-        exigir(dados.vigenteDesde().getDayOfWeek() == DayOfWeek.SUNDAY, "A grade deve começar no domingo.");
+        exigir(dados.vigenteDesde() == null || dados.vigenteDesde().getDayOfWeek() == DayOfWeek.SUNDAY, "A grade deve começar no domingo.");
         var limites = new HashMap<Integer, LocalTime>();
         for (var faixa : dados.faixas().stream().sorted(Comparator.comparing(Trecho::inicio)).toList()) {
             horario(faixa.inicio(), faixa.fim());

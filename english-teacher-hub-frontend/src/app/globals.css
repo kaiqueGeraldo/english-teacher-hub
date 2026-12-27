@@ -224,3 +224,24 @@ button.chip[aria-pressed=true]::before { content: "✓" }
 .acao-aula:hover { text-decoration: underline }
 details summary { cursor: pointer }
 .perfil .avatar { width: 52px; height: 52px; font-size: 18px; border-width: 3px }
+
+.legenda { font-size: 12px; gap: 5px }
+.legenda span { border: 1px solid #142c2814; padding: 3px 7px; border-radius: 6px }
+.concluida { background: #e3efed; color: #355652 }
+.compartilhar[open] { display: flex; flex-direction: column }
+.compartilhar > :not(.corpo-previa) { flex-shrink: 0 }
+.corpo-previa { min-height: 0; overflow-y: auto }
+.editor label.flex { display: flex }
+.vagas { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; padding: 12px 0; font-size: 14px }
+.vagas strong { width: 9rem }
+.vagas .acoes { flex: 1 1 15rem; font-variant-numeric: tabular-nums }
+.fila-aulas { max-height: 21rem; overflow-y: auto; margin-block: 8px; padding-right: 4px }
+.aula-compacta { padding-block: 8px; font-size: 14px }
+.aula-compacta .situacao { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 6px; margin-left: 6px }
+@media (prefers-reduced-motion: no-preference) {
+  .fila-aulas { scroll-behavior: smooth }
+}
+@media (max-width: 760px) {
+  .ferramentas { display: grid; width: 100%; grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .ferramentas > button { padding-inline: 4px; gap: 4px; font-size: 13px }
+}

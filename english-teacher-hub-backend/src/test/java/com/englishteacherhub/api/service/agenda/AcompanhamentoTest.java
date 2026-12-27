@@ -20,6 +20,14 @@ class AcompanhamentoTest {
         var vagas = SessaoService.exportar(semana, data.atTime(hora));
         assertEquals(List.of(new Vaga(hora.plusMinutes(30), hora.plusMinutes(90)),
                 new Vaga(hora.plusHours(2), hora.plusMinutes(150))), vagas.dias().getFirst().faixas());
+        assertEquals("""
+                Olá! Estes são meus *horários livres de 27/12 a 02/01* (horário de Brasília).
+
+                *Domingo (27/12)*
+                • 08:30 às 09:30
+                • 10:00 às 10:30
+
+                Qual desses horários fica melhor para você?""", vagas.texto());
         assertTrue(SessaoService.exportar(semana, data.plusDays(1).atStartOfDay()).dias().isEmpty());
     }
 

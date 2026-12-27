@@ -10,7 +10,7 @@ import { EditorAgenda } from "@/components/EditorAgenda";
 import { QuadroSemana } from "@/components/Semana";
 import { proposta } from "@/components/Disponibilidade";
 import { useAgenda } from "@/hooks/useAgenda";
-import { brasileira, deslocar, domingo, hojeSP, umaHora } from "@/lib/datas";
+import { domingo, hojeSP, umaHora } from "@/lib/datas";
 import type { Operacao } from "@/types/agenda";
 
 export function Agenda({ dataInicial, referencia, nova, modo }: {
@@ -25,18 +25,13 @@ export function Agenda({ dataInicial, referencia, nova, modo }: {
   if (!painel) return falha || <p role="status">Carregando agenda…</p>;
   const { semana, grades } = painel;
   const { hoje, inicio, grade } = semana;
+  const vigente = grades.filter(g => g.vigenteDesde <= hoje).at(-1);
   const criar: Operacao = { tipo: "nova", fixa: false, data: hoje,
-    horario: umaHora(grades.filter(g => g.vigenteDesde <= hoje).at(-1)?.inicio ?? "07:00") };
+    horario: umaHora(vigente?.inicio ?? "07:00") };
   const selecionada = atalho && atalho !== "nova" && semana.dias.flatMap(d => d.blocos).find(b => b.sessao?.ref === atalho)?.sessao;
   const editor: Operacao | undefined = op ?? (selecionada
     ? { tipo: "aula", aula: selecionada, modo } : atalho === "nova" && grade ? criar : undefined);
   const atual = domingo(hoje);
-  const futuras = grades.filter(g => g.vigenteDesde > hoje);
-  let vigencia = inicio > atual ? inicio : deslocar(atual, 7);
-  for (const futura of futuras) {
-    if (futura.vigenteDesde === vigencia) vigencia = deslocar(vigencia, 7);
-  }
-  const modelo = grade ?? grades[0] ?? proposta(atual);
   function navegar(data: string) {
     definirAtalho(undefined);
     anunciar();
@@ -52,13 +47,14 @@ export function Agenda({ dataInicial, referencia, nova, modo }: {
   }
   return <section className="agenda">
     <div className="acoes justify-between">
-      <div><span className="sobretitulo">Semana · São Paulo</span><h1>Agenda</h1></div>
-      <div className="acoes">
+      <h1>Agenda</h1>
+      <div className="acoes ferramentas">
         <HorariosFixos painel={painel} editar={regra => abrir({ tipo: "regra", regra })} />
-        {grades.length > 0 && <button className="neutro" onClick={() => abrir({ tipo: "grade",
-          grade: { ...modelo, id: undefined, vigenteDesde: vigencia },
-        })}><Settings2 />Nova disponibilidade</button>}
-        {grade && <button className="primario" onClick={() => abrir(criar)}><Plus />Nova aula</button>}
+        {vigente && <button className="neutro" onClick={() => abrir({ tipo: "grade",
+          grade: { ...vigente, id: undefined, vigenteDesde: atual },
+        })}><Settings2 />Disponibilidade</button>}
+        {vigente && <CopiarLivres key={inicio + semana.revisao} inicio={inicio} />}
+        {vigente && <button className="primario" onClick={() => abrir(criar)}><Plus />Nova aula</button>}
       </div>
     </div>
     {falha}
@@ -72,13 +68,10 @@ export function Agenda({ dataInicial, referencia, nova, modo }: {
     </div> : <>
       <div className="acoes justify-between">
         <SeletorSemana inicio={inicio} hoje={hoje} navegar={navegar} />
-        <CopiarLivres key={inicio + semana.revisao} inicio={inicio} />
-      </div>
-      <div className="acoes">
-        {futuras.length > 0 && <details><summary>Editar grades futuras</summary>
-          {futuras.map(g => <button key={g.id} className="neutro" onClick={() => abrir({ tipo: "grade", grade: g })}>
-            Desde {brasileira(g.vigenteDesde)} · {g.inicio} – {g.fim}</button>)}
-        </details>}
+        <div className="legenda acoes" aria-label="Legenda">
+          <span className="LIVRE">Livre</span><span className="INTERVALO">Intervalo</span>
+          <span className="BLOQUEADO">Bloqueado</span><span className="concluida">✓ Concluída</span>
+        </div>
       </div>
       {lendo && <p className="sr-only" role="status">Atualizando semana…</p>}
       {!grade && <p>Nenhuma grade vigente nesta semana.</p>}

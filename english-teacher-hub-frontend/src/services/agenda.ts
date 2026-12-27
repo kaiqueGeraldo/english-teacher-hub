@@ -37,6 +37,9 @@ export async function carregar(inicio: string, signal: AbortSignal): Promise<Pai
   return { semana, grades: grades.itens, regras: regras.itens, alunos };
 }
 
+export const excluirGrade = (id: string, revisao: number) =>
+  api<void>(`grades/${id}?revisao=${revisao}`, "DELETE");
+
 export function enviar({ rota, dados }: Pedido, revisao: number) {
   return api<{ revisao: number }>(rota, rota.startsWith("grades/") || /\/(planejamento|registro)$/.test(rota) ? "PUT" : "POST", { ...dados, revisao });
 }

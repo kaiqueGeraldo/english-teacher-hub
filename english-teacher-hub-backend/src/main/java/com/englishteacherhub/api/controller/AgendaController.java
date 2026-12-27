@@ -37,6 +37,12 @@ public class AgendaController {
         return grades.salvar(id, dados);
     }
 
+    @DeleteMapping("/grades/{id}")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void excluir(@PathVariable UUID id, @RequestParam long revisao) {
+        grades.excluir(id, revisao);
+    }
+
     @GetMapping("/recorrencias")
     public Lista<Recorrencia> listar(@RequestParam(required = false) UUID alunoId,
             @RequestParam(defaultValue = "false") boolean futuras) {

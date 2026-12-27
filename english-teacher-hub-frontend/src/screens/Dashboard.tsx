@@ -13,12 +13,12 @@ function Aulas({ itens, hoje = false, perfil = false }: { itens: Aula[]; hoje?: 
   return <ul className="divide-y divide-(--line)">{itens.map(a => {
     const realizada = a.status === "REALIZADA";
     const acao = realizada ? "Ver registro" : a.pendente ? "Registrar" : a.temPlanejamento ? "Abrir plano" : "Planejar";
-    return <li className="acoes py-3" key={a.ref}>
+    return <li className={hoje || perfil ? "acoes aula-compacta" : "acoes py-3"} key={a.ref}>
       <div className="pl-3 border-l-4 flex-1 min-w-32 wrap-anywhere" style={{ borderColor: a.cor }}>
         <p className="muted tabular-nums">{!hoje && brasileira(a.data) + " · "}{a.inicio} – {a.fim}</p>
         <Link className="font-semibold hover:underline" href={"/alunos/" + a.alunoId}>{a.nome}</Link>
-        {(hoje || perfil) && <p className="muted">{realizada ? "Realizada" : a.pendente ? (a.temPlanejamento ? "Pendente · Com plano" : "Pendente · Sem plano") :
-          a.temPlanejamento ? "Planejada" : "Sem plano"}{a.remarcacoesCount > 0 && " · Remarcada " + a.remarcacoesCount + "×"}</p>}
+        {(hoje || perfil) && <span className={"situacao " + (a.pendente ? "AGENDADA" : a.temPlanejamento || realizada ? "REALIZADA" : "")}>{realizada ? "Realizada" : a.pendente ? (a.temPlanejamento ? "Pendente · Com plano" : "Pendente · Sem plano") :
+          a.temPlanejamento ? "Planejada" : "Sem plano"}{a.remarcacoesCount > 0 && " · Remarcada " + a.remarcacoesCount + "×"}</span>}
       </div>
       {perfil && <Link className="muted hover:underline" href={"/alunos/" + a.alunoId}>Perfil</Link>}
       <Link className="acao-aula" href={{ pathname: "/agenda", query: { data: a.data, aula: a.ref, modo: realizada || a.pendente ? 'registrar' : 'planejar' } }}>
@@ -88,14 +88,17 @@ export function Dashboard() {
           <strong>{dia.totalAulas}</strong><span className="sr-only"> aulas em {brasileira(dia.data)}</span>
         </Link>)}</div>
     </section>
-    <div className="grid md:grid-cols-2 gap-4 items-start">
-      <section className="lista p-4">
+    <div className="grid md:grid-cols-2 gap-4">
+      <section className="lista p-4 flex flex-col">
         <h2>Hoje e próximas aulas</h2>
+        <div className="fila-aulas" tabIndex={0} role="region" aria-label="Aulas em ordem de horário">
         {aulasHoje.length ? <Aulas itens={aulasHoje} hoje /> : <>
           <p className="cartao my-3">Seu dia está livre.</p>
           {dados.proximasAulas.length ? <Aulas itens={dados.proximasAulas} perfil /> :
             <p className="muted">Nenhuma aula futura agendada.</p>}
         </>}
+        </div>
+        <Link href="/agenda" className="acao-aula mt-auto border-t border-(--line)">Ver semana completa na agenda →</Link>
       </section>
       <section className="lista p-4" tabIndex={-1} ref={tarefas} aria-labelledby="tarefas">
         <h2 id="tarefas">Pendências e preparação</h2>
@@ -105,7 +108,7 @@ export function Dashboard() {
         </div>
         <p className="muted">{preparar ? "Próximos 7 dias" : r.pendenciasRegistro > itens.length ? "10 pendências mais recentes" : "Mais recentes primeiro"}</p>
         {!itens.length && <p className="mt-3">{preparar ? "Nenhuma aula sem plano neste período." : "Registros em dia."}</p>}
-        <Aulas itens={itens} />
+        <div className="fila-aulas"><Aulas itens={itens} /></div>
       </section>
     </div>
   </div>;

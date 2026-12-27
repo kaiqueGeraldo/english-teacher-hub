@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { brasileira, deslocar, diaISO, dias, domingo, hojeSP } from "@/lib/datas";
 import Link from "next/link";
 import { Acompanhamento, Origens } from "./Acompanhamento";
-import { consultarAula, enviar } from "@/services/agenda";
+import { consultarAula, enviar, excluirGrade } from "@/services/agenda";
 import { ErroApi, mensagem } from "@/services/api";
 import { categorias, type HorarioFixo, type Detalhe, type Operacao, type Painel, type Pedido } from "@/types/agenda";
 import { Disponibilidade, Horas, proposta } from "./Disponibilidade";
@@ -12,7 +12,7 @@ type Props = {
 };
 const titulos = {
   planejar: "Planejamento", registrar: "Registro da aula",
-  avulsa: "Aula avulsa", fixa: "Novo horário fixo", grade: "Disponibilidade semanal",
+  avulsa: "Aula avulsa", fixa: "Novo horário fixo", grade: "Disponibilidade",
   remarcar: "Remarcar aula", cancelar: "Cancelar aula", alterar: "Alterar horário fixo", encerrar: "Encerrar horário fixo",
 };
 
@@ -110,6 +110,18 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
     }
   }
 
+  async function excluir(id: string) {
+    if (ocupado || antigo) return;
+    setOcupado(true);
+    try {
+      await excluirGrade(id, semana.revisao);
+      fechar(semana.inicio);
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e : new ErroApi("REDE", mensagem(e)));
+      setRevisado(false);
+    } finally { setOcupado(false); }
+  }
+
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (ocupado || antigo || aguardando) return;
@@ -179,8 +191,8 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
           </select></label>
           {!alunos.length && <p>Cadastre ou ative um aluno antes de agendar.</p>}
         </>}
-        {modo === "grade" && <Disponibilidade grade={grade} mudar={setGrade} inicial={!painel.grades.length}
-          minimo={deslocar(domingo(semana.hoje), painel.grades.length ? 7 : 0)} />}
+        {op.tipo === "grade" && <Disponibilidade grade={grade} mudar={valor => { limpar(); setGrade(valor); }}
+          grades={painel.grades} atual={domingo(semana.hoje)} excluir={excluir} desatualizada={antigo} />}
         {(pontual || modo === "fixa") && <label>{modo === "fixa" ? "Válido desde" : "Data"}
           <input type="date" required min={modo === "remarcar" ? semana.hoje : undefined} value={data}
             onChange={e => { limpar(); setData(e.target.value); if (e.target.value && !extras.length) setDia(diaISO(e.target.value)); }} /></label>}

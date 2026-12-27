@@ -66,24 +66,58 @@ public class GradeService {
     public GradeSalva salvar(UUID id, Disponibilidade dados) {
         long revisao = controle.iniciar(dados.revisao());
         validar(dados);
-        var desde = dados.vigenteDesde();
+        var domingo = domingoAtual();
+        var desde = Objects.requireNonNullElse(dados.vigenteDesde(), domingo);
         var grades = banco.grades();
-        var hoje = hoje();
-        exigir(grades.isEmpty() ? desde.equals(hoje.minusDays(hoje.getDayOfWeek().getValue() % 7))
-                : desde.isAfter(hoje), "Use o domingo atual na primeira grade e domingos futuros nas próximas.");
-        var anterior = vigente(desde);
-        var ate = grades.stream().map(Grade::getVigenteDesde).filter(d -> d.isAfter(desde)).findFirst().orElse(null);
-        var proposta = new GradeSemanal(id, desde, dados.inicio(), dados.fim(), dados.faixas());
-        Grade grade;
-        if (id == null) {
-            if (anterior != null && anterior.vigenteDesde().equals(desde))
-                throw new ErroApi(CONFLICT, "ESTADO_INVALIDO", "Já existe uma grade nesse domingo.");
-            grade = new Grade(null, desde, dados.inicio(), dados.fim());
-        } else {
-            grade = controle.buscar(Grade.class, id);
-            exigir(grade.getVigenteDesde().equals(desde), "Mantenha o domingo de início da versão.");
+        exigir(desde.equals(domingo) || (!grades.isEmpty() && desde.isAfter(domingo)),
+                "Use o domingo atual na primeira grade e evite semanas passadas.");
+        var base = grades.reversed().stream().filter(g -> !g.getVigenteDesde().isAfter(desde))
+                .findFirst().orElse(null);
+        boolean substituir = base != null && base.getVigenteDesde().equals(desde);
+        if (id != null) {
+            var alvo = controle.buscar(Grade.class, id);
+            exigir(desde.isAfter(domingo) && alvo.getVigenteDesde().equals(desde),
+                    "Edite apenas versões futuras mantendo o domingo de início.");
+        } else if (substituir && !desde.equals(domingo)) {
+            throw new ErroApi(CONFLICT, "ESTADO_INVALIDO", "Já existe uma grade nesse domingo.");
         }
+        var proposta = new GradeSemanal(id, desde, dados.inicio(), dados.fim(), dados.faixas());
+        validarImpacto(desde, proxima(grades, desde), base == null ? null : montar(base), proposta);
+        var grade = substituir ? base : new Grade(null, desde, dados.inicio(), dados.fim());
+        if (substituir) {
+            banco.limparFaixas(grade.getId());
+            grade.ajustar(dados.inicio(), dados.fim());
+        } else banco.inserir(grade);
+        for (var f : dados.faixas())
+            banco.inserir(new Faixa(null, grade.getId(), f.diaSemana(), f.inicio(), f.fim(), f.tipo()));
+        return new GradeSalva(revisao, montar(grade));
+    }
 
+    @Transactional
+    public void excluir(UUID id, long revisao) {
+        controle.iniciar(revisao);
+        var alvo = controle.buscar(Grade.class, id);
+        var desde = alvo.getVigenteDesde();
+        var grades = banco.grades();
+        var base = grades.reversed().stream().filter(g -> g.getVigenteDesde().isBefore(desde))
+                .findFirst().orElse(null);
+        if (desde.isBefore(domingoAtual()) || base == null)
+            throw new ErroApi(CONFLICT, "ESTADO_INVALIDO", "A grade base e as semanas anteriores são protegidas.");
+        var versoes = montar(List.of(alvo, base));
+        validarImpacto(desde, proxima(grades, desde), versoes.getFirst(), versoes.getLast());
+        banco.limparFaixas(id);
+        banco.remover(alvo);
+    }
+
+    private static LocalDate domingoAtual() {
+        return hoje().with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
+    }
+
+    private static LocalDate proxima(List<Grade> grades, LocalDate desde) {
+        return grades.stream().map(Grade::getVigenteDesde).filter(d -> d.isAfter(desde)).findFirst().orElse(null);
+    }
+
+    private void validarImpacto(LocalDate desde, LocalDate ate, GradeSemanal anterior, GradeSemanal proposta) {
         for (var regra : banco.regras(null)) {
             var data = primeira(regra, desde, ate);
             if (data != null) disponibilidade(proposta, data, regra.getInicio(), regra.getFim(), false);
@@ -94,13 +128,5 @@ public class GradeService {
             boolean excecao = anterior != null && !livre(anterior, aula.getData(), aula.getInicio(), aula.getFim());
             disponibilidade(proposta, aula.getData(), aula.getInicio(), aula.getFim(), excecao);
         }
-        if (id == null) banco.inserir(grade);
-        else {
-            banco.limparFaixas(id);
-            grade.ajustar(dados.inicio(), dados.fim());
-        }
-        for (var f : dados.faixas())
-            banco.inserir(new Faixa(null, grade.getId(), f.diaSemana(), f.inicio(), f.fim(), f.tipo()));
-        return new GradeSalva(revisao, montar(grade));
     }
 }

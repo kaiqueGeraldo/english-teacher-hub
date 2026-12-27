@@ -36,15 +36,16 @@ GET /dashboard → {hoje, revisao, resumoSemana, aulasHoje, pendenciasRegistro, 
 
 Na Fatia 2, listas retornam `{revisao, itens}`. Recursos individuais vêm junto com `revisao` na chave `grade`, `recorrencia` ou `sessao`. Alteração de fixo retorna `anterior` e `nova`, remarcação retorna `origem` e `destino`. Semana inclui `hoje` no fuso de negócio. Antes da primeira grade, `grade` é nula e os dias têm blocos vazios. Confirmar a proposta inicial com POST no domingo da semana atual. Cada bloco sem aula dura 30 minutos. Um bloco AULA abrange a sessão inteira na chave `sessao`.
 
-Consultas de agenda incluem revisao numérica. Toda mutação desta seção recebe revisao no corpo e retorna a nova revisao junto ao recurso. Após sucesso recarregar semana e perfil afetados. Em conflito manter dados digitados e oferecer atualização. Sem reenvio automático.
+Consultas de agenda incluem revisao numérica. POST e PUT desta seção recebem revisao no corpo e retornam a nova revisao junto ao recurso. Após sucesso recarregar semana e perfil afetados. Em conflito manter dados digitados e oferecer atualização. Sem reenvio automático.
 
 | Método e caminho | Entrada e saída |
 | --- | --- |
 | GET /agenda/semana | Query inicio com domingo → inicio, fimExclusivo, grade, dias com data e blocos ordenados |
 | GET /agenda/livres | Mesma query → inicio, faixas livres agrupadas por data e texto pronto para copiar, sem dados pessoais |
 | GET /grades | Versões ordenadas com id, vigenteDesde, inicio, fim e faixas |
-| POST /grades | vigenteDesde, inicio, fim, faixas completas com diaSemana, inicio, fim e tipo LIVRE, INTERVALO ou BLOQUEADO → grade |
+| POST /grades | vigenteDesde opcional (domingo atual por padrão), inicio, fim, faixas completas com diaSemana, inicio, fim e tipo LIVRE, INTERVALO ou BLOQUEADO → grade. Na semana atual reutiliza a versão do domingo ou cria uma sem alterar semanas anteriores. Apenas a partir da segunda versão é possível agendar um domingo futuro ainda livre |
 | PUT /grades/{id} | Mesmos dados. Editar só versão futura sem mudar vigenteDesde → grade |
+| DELETE /grades/{id} | Query revisao obrigatória → 204. Exclui versão futura ou do domingo atual com antecessora. Preserva histórico e base única. Sob trava, valida a disponibilidade anterior até a próxima versão exclusiva. 409 se revisão obsoleta, versão protegida ou conflito com fixo ou aula ocupante (data, início, fim e motivo). Recarregar após sucesso |
 | GET /recorrencias | Query alunoId opcional e futuras=true opcional para trazer apenas regras com ocorrência futura → itens com regras e vigências |
 | POST /recorrencias | alunoId, diaSemana, inicio, fim, desde e ateExclusivo opcional → regra com id |
 | POST /recorrencias/lote | revisao, alunoId, desde, ateExclusivo opcional e itens (1 a 7 horários com diaSemana, inicio, fim) → 201 {revisao, itens} com regras independentes. Uma única revisão. Qualquer erro desfaz tudo e a mensagem indica o item, o dia da semana e o horário de cada item inválido na validação de negócio. O código HTTP e o código de erro seguem a primeira falha |
@@ -63,7 +64,7 @@ Permitir plano, cancelamento e remarcação em AGENDADA. Apenas avulsas e remarc
 
 ### Formatos da Fatia 3
 
-Os PUTs recebem campos no primeiro nível junto com revisao e retornam {revisao, sessao}. A sessão detalhada inclui planejamento {tema, materiais, tarefa} e registro {resumo, avancos, dificuldades, categorias}, ambos anuláveis. Categorias omitidas equivalem a []. No perfil, proximaAula é a primeira AGENDADA com início futuro, no formato detalhado. ultimasDificuldades contém {data, dificuldades, categorias}. O histórico inclui inícios até o instante atual, inclusive terminais, em ordem decrescente de data e hora. A exportação retorna {revisao, inicio, dias: [{data, faixas: [{inicio, fim}]}], texto}, omitindo dias sem vagas.
+Os PUTs recebem campos no primeiro nível junto com revisao e retornam {revisao, sessao}. A sessão detalhada inclui planejamento {tema, materiais, tarefa} e registro {resumo, avancos, dificuldades, categorias}, ambos anuláveis. Categorias omitidas equivalem a []. No perfil, proximaAula é a primeira AGENDADA com início futuro, no formato detalhado. ultimasDificuldades contém {data, dificuldades, categorias}. O histórico inclui inícios até o instante atual, inclusive terminais, em ordem decrescente de data e hora. A exportação retorna {revisao, inicio, dias: [{data, faixas: [{inicio, fim}]}], texto}, omitindo dias sem vagas e blocos já iniciados. Texto para WhatsApp com período, horário de Brasília, dias em negrito, uma faixa por linha e pergunta final quando houver vagas.
 
 ### Agenda e perfil
 

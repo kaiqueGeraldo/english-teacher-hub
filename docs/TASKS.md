@@ -80,6 +80,14 @@ O fluxo de CI em Linux inclui as etapas integradas. A execução do CI remoto n�
 - Node 24. Passaram lint, typecheck, 32 testes Vitest, build de produção e git diff --check. Cobertura de abertura automática do painel, virada de ano, início exato de bloco livre e cópia explícita.
 - V1 a V4 intactas. Sem Docker ou Testcontainers por solicitação do responsável. Consultas novas em PostgreSQL e validação visual integrada no navegador permanecem pendentes. Auditoria profunda reservada para a etapa dedicada.
 
+## Simplificação da disponibilidade e ajustes de UX
+
+- A edição parte da disponibilidade atual. O POST reutiliza a versão do domingo atual e o DELETE revalida a grade anterior sob a trava da agenda. A consulta de regras e sessões é feita em lote, sem projetar semanas indefinidamente.
+- Agenda com ações e navegação em duas linhas, prévia visual e mensagem editável para WhatsApp. Dashboard com listas de altura limitada e acesso à semana fora da área de rolagem.
+- JDK 21 isolado na sessão. Maven offline com package e seleção explícita de DadosAlunoTest, JwtServiceTest, FatiaUmMvcTest, CalendarioTest, AcompanhamentoTest, OperacionalTest e GradeServiceTest. JAR gerado e 28 testes unitários e MVC aprovados.
+- Frontend aprovado em npm run lint, npm run typecheck, npm test (35 testes) e npm run build. git diff --check sem erros.
+- V1 a V4 preservadas, sem nova migration. Docker e Testcontainers não executados por solicitação do responsável. Persistência, rollback, concorrência em PostgreSQL e validação visual em navegador com API real ficam para a rodada integrada.
+
 ## Verificação de entrega
 
 Por fatia, executar Maven verify com JDK 21 e Testcontainers PostgreSQL, instalação npm pelo lockfile com Node 24, lint, typecheck, testes unitários e de componentes, build e Playwright integrado com banco descartável. Conferir desktop, celular, teclado e datas em navegador com fuso diferente de São Paulo. Validar Compose e inicialização sem dados de demonstração por padrão. Registrar falhas e limitações no relatório da entrega.
