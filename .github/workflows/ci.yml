@@ -1,92 +1,183 @@
-name: CI
+name: CI/CD
 
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_backend:
+        description: Publicar API na Railway
+        type: boolean
+        default: false
+      deploy_frontend:
+        description: Publicar frontend na Vercel
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# A fila cobre a CI e as duas publicações. PRs têm grupos independentes.
+concurrency:
+  group: ci-${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'production' || github.run_id }}
+  queue: max
+  cancel-in-progress: false
+
 jobs:
-  fatia-2:
+  changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      NEXT_TELEMETRY_DISABLED: "1"
-      APP_ORIGIN: http://localhost:3000
-      API_BASE_URL: http://127.0.0.1:8080
-      DB_URL: jdbc:postgresql://127.0.0.1:5433/teacher_hub
-      DB_USERNAME: teacher_hub
-      PROFESSOR_EMAIL: professor@example.invalid
-      E2E_PRODUCTION: "true"
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      backend: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs.deploy_backend) || steps.paths.outputs.backend }}
+      frontend: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs.deploy_frontend) || steps.paths.outputs.frontend }}
     steps:
       - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+      - id: paths
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        with:
+          base: main
+          filters: |
+            backend:
+              - 'english-teacher-hub-backend/**'
+            frontend:
+              - 'english-teacher-hub-frontend/**'
+
+  ci-backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: '21'
           cache: maven
+      - name: Flyway V1–V7 e Testcontainers PostgreSQL 17
+        working-directory: english-teacher-hub-backend
+        run: |
+          versions=$(find src/main/resources/db/migration -name 'V*.sql' -printf '%f\n' | cut -d_ -f1 | sort | paste -sd,)
+          test "$versions" = V1,V2,V3,V4,V5,V6,V7
+          chmod +x mvnw
+          ./mvnw --batch-mode --no-transfer-progress verify
+      - uses: actions/setup-node@v4
+        if: needs.changes.outputs.frontend == 'false'
+        with:
+          node-version: '24'
+      - name: Integração quando só a API foi selecionada
+        if: needs.changes.outputs.frontend == 'false'
+        run: bash .github/integracao.sh
+
+  ci-frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      APP_ORIGIN: http://localhost:3000
+      API_BASE_URL: http://127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: '24'
           cache: npm
           cache-dependency-path: english-teacher-hub-frontend/package-lock.json
-
-      - name: Backend e Testcontainers
-        working-directory: english-teacher-hub-backend
-        run: bash mvnw --batch-mode --no-transfer-progress verify
-
-      - name: Frontend
-        working-directory: english-teacher-hub-frontend
+      - working-directory: english-teacher-hub-frontend
         run: |
           npm ci
           npm run lint
           npm run typecheck
           npm test
           npm run build
-          npm run test:e2e:install -- --with-deps chromium
+      - name: Integração com a API, PostgreSQL 17 e Playwright
+        run: bash .github/integracao.sh
 
-      - name: Banco descartável, reinicialização, massa fictícia e Playwright
+  deploy-backend:
+    needs: [changes, ci-backend, ci-frontend]
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.changes.outputs.backend == 'true' && needs.ci-backend.result == 'success' &&
+      ((needs.changes.outputs.frontend == 'true' && needs.ci-frontend.result == 'success') ||
+       (needs.changes.outputs.frontend == 'false' && needs.ci-frontend.result == 'skipped'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: deploy-backend-prod
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global @railway/cli@5.91.2
+      - name: Publicar API e aguardar prontidão
+        shell: bash
         working-directory: english-teacher-hub-backend
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE: ${{ secrets.RAILWAY_SERVICE }}
         run: |
+          : "${RAILWAY_TOKEN:?Defina RAILWAY_TOKEN}" "${RAILWAY_SERVICE:?Defina RAILWAY_SERVICE}"
+          # A CLI 5.91.2 pode sair com zero sem veredito. Exija o evento final
+          # do próprio deployment, além do êxito de todos os comandos do pipe.
           set -euo pipefail
-          export DB_PASSWORD=$(openssl rand -hex 24)
-          export JWT_SECRET=$(openssl rand -hex 32)
-          export PROFESSOR_PASSWORD=$(openssl rand -hex 20)
-          docker compose config -q
-          trap 'docker compose down -v' EXIT
-          docker compose up -d --build --wait
-          sql() {
-            docker compose exec -T db psql -XAt -U "$DB_USERNAME" -d teacher_hub -v ON_ERROR_STOP=1 "$@"
-          }
-          # O HTTP pode responder antes de o ApplicationRunner terminar o provisionamento.
-          aguardar_professor() {
-            for tentativa in {1..15}; do
-              if [[ $(sql -c 'SELECT count(*) FROM professor') == 1 ]]; then
-                return 0
-              fi
-              sleep 1
-            done
-            return 1
-          }
-          aguardar_professor
-          [[ $(sql -c 'SELECT count(*) FROM aluno') == 0 ]]
-          docker compose up -d --no-deps --force-recreate --wait api
-          aguardar_professor
-          [[ $(sql -c 'SELECT count(*) FROM flyway_schema_history WHERE success') == 7 ]]
-          [[ $(sql -c 'SELECT count(*) FROM aluno') == 0 ]]
-          [[ $(sql -c "SELECT count(*) FROM professor WHERE papel='ADMIN' AND precisa_trocar_senha") == 1 ]]
-          # A suíte de aulas usa apenas o docente da carga, nunca o ADMIN de bootstrap.
-          demo_senha=$(openssl rand -hex 20)
-          sql -v demo_senha="$demo_senha" < dev/alunos.sql
-          sql -v demo_senha="$demo_senha" < dev/alunos.sql
-          [[ $(sql -c 'SELECT count(*) FROM aluno') == 14 ]]
-          [[ $(sql -c 'SELECT count(*) FROM recorrencia') == 3 ]]
-          [[ $(sql -c 'SELECT count(*) FROM sessao') == 4 ]]
-          [[ $(sql -c 'SELECT count(*) FROM planejamento') == 1 ]]
-          [[ $(sql -c 'SELECT count(*) FROM registro') == 2 ]]
-          (
-            cd ../english-teacher-hub-frontend
-            unset DB_PASSWORD JWT_SECRET
-            env -u PROFESSOR_PASSWORD -u PROFESSOR_EMAIL npm start &
-            curl -fsS --retry 30 --retry-connrefused --retry-delay 1 "$APP_ORIGIN/login" >/dev/null
-            PROFESSOR_EMAIL=demo@example.invalid PROFESSOR_PASSWORD="$demo_senha" npm run test:e2e -- alunos.spec.ts
-          )
+          verdict=$(railway up . --path-as-root --service "$RAILWAY_SERVICE" --ci --json | tail -n 1)
+          if [[ "$verdict" != '{"status":"success"}' ]]; then
+            echo "::error::Railway não confirmou SUCCESS para este deployment."
+            exit 1
+          fi
+          echo "Railway confirmou SUCCESS."
+
+  deploy-frontend:
+    needs: [changes, ci-backend, ci-frontend, deploy-backend]
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.changes.outputs.frontend == 'true' && needs.ci-frontend.result == 'success' &&
+      ((needs.changes.outputs.backend == 'true' &&
+        needs.ci-backend.result == 'success' && needs.deploy-backend.result == 'success') ||
+       (needs.changes.outputs.backend == 'false' &&
+        needs.ci-backend.result == 'skipped' && needs.deploy-backend.result == 'skipped'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: deploy-frontend-prod
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global vercel@69.10.0
+      - name: Publicar build de produção
+        working-directory: english-teacher-hub-frontend
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          : "${VERCEL_TOKEN:?Defina VERCEL_TOKEN}" "${VERCEL_ORG_ID:?Defina VERCEL_ORG_ID}" "${VERCEL_PROJECT_ID:?Defina VERCEL_PROJECT_ID}"
+          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          vercel build --prod --token="$VERCEL_TOKEN"
+          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"

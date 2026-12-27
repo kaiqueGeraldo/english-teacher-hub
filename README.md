@@ -1,4 +1,4 @@
-# Teacher Hub
+# Teacher Hub · v2.0.0
 
 Cada professor de idiomas organiza seus alunos, horários e acompanhamento pedagógico. Administradores gerenciam contas em `/admin/usuarios` e não possuem agenda. O fluxo começa nas pendências do dia, passa pela preparação e pelo registro das aulas e mantém o histórico de cada aluno.
 
@@ -29,6 +29,8 @@ Navegador → Next.js /api/* (BFF) → Spring Boot → PostgreSQL 17
              Vercel                 Railway       rede privada
 ```
 
+- **Multi-tenant e RBAC**. O `ADMIN` gerencia contas em `/admin/usuarios` sem agenda ou acesso pedagógico. Cada `PROFESSOR` opera no próprio escopo. A API extrai a identidade do contexto autenticado e as chaves compostas preservam o vínculo por `professor_id`. A exclusão GiST por professor e intervalo permite horários iguais entre professores distintos.
+- **Acesso**. Contas novas e senhas redefinidas exigem troca em `/alterar-senha`. Até lá, só são permitidos consulta da identidade, troca e logout. A consulta da conta em cada requisição custa uma leitura e garante revogação imediata do acesso ao desativá-la. A reativação pode voltar a aceitar um JWT ainda válido.
 - **Frontend e BFF** em [Next.js 16 com App Router](english-teacher-hub-frontend/) e TypeScript. O BFF restringe rotas e métodos, valida a origem exata nas mutações e envia o JWT ao Spring como Bearer. O navegador recebe o JWT apenas no cookie `eth_session`, com `HttpOnly`, `SameSite=Lax`, `Path=/` e `Secure` em produção. A sessão dura 24 horas. Sair limpa o cookie, sem revogar tokens já emitidos.
 - **API** em [Java 21 e Spring Boot 4](english-teacher-hub-backend/). O servidor projeta as recorrências da semana e valida conflitos. As escritas usam lock pessimista na agenda e conferem a `revisao` dentro da transação. Isso serializa gravações, com trava independente para cada professor, e impede que uma tela desatualizada sobrescreva alterações.
 - **Persistência** com [Flyway V1–V7](english-teacher-hub-backend/src/main/resources/db/migration/) e Hibernate `ddl-auto: validate`. A extensão `btree_gist` permite restrições de exclusão por intervalo no PostgreSQL. O banco protege as sessões persistidas e a API também verifica as ocorrências projetadas.
@@ -125,47 +127,64 @@ try { npm.cmd run test:e2e } finally {
 
 Para usar o Chrome instalado, defina `PLAYWRIGHT_CHANNEL=chrome` e dispense a instalação do Chromium. O [CI](.github/workflows/ci.yml) também verifica reinicialização, sete migrations e reaplicação da carga antes dos cenários desktop e celular.
 
-## Deploy do monorepo
+## Produção e CI/CD seletivo
 
-### Railway · PostgreSQL 17 e API
+O [workflow](.github/workflows/ci.yml) verifica os dois diretórios de aplicação. Pull requests executam apenas CI. Um push na `main` publica somente os módulos alterados após aprovação de toda a CI selecionada. Mudanças restritas à raiz, documentação ou `.github/` não disparam publicação. Em **Actions → CI/CD → Run workflow**, escolha `main` e marque `deploy_backend`, `deploy_frontend` ou ambos. Outras referências executam apenas a CI selecionada. Sem seleção, nenhum módulo é testado ou publicado.
 
-1. Crie um serviço PostgreSQL com volume persistente e versão principal **17**. Confira com `SHOW server_version;`. Garanta que o usuário da aplicação possa criar a extensão `btree_gist` na V2 ou solicite sua instalação prévia no banco de destino. Mantenha o banco na rede privada.
-2. Crie outro serviço no mesmo projeto e ambiente a partir do GitHub. Use **Root Directory** `/english-teacher-hub-backend`, builder Dockerfile e o comando de início da imagem. O estágio JDK 21 guarda dependências em camada separada e o runtime JRE 21 executa apenas o JAR como UID 10001.
-3. Configure as [referências entre serviços](https://docs.railway.com/variables) abaixo. Substitua `Postgres` pelo nome real do serviço e confira se `PGHOST` e `PGPORT` apontam para o endereço interno.
+A CI da API usa Temurin 21, Maven e Testcontainers PostgreSQL 17. A da interface usa Node 24, instalação pelo lockfile, lint, tipos, testes e build. O [teste integrado](.github/integracao.sh) roda uma vez por execução com módulos selecionados, mesmo que precise compilar o outro módulo. Ele verifica V1–V7 no banco, reinício, carga fictícia e Playwright.
 
-| Variável da API | Valor |
+Só módulos fora do escopo admitem jobs `skipped`. Quando ambos são selecionados, a Vercel aguarda a CI dos dois módulos e o [deploy da Railway](https://docs.railway.com/cli/up). A CLI deve sair com código zero e emitir `{"status":"success"}` como último evento do próprio deploy após a verificação de prontidão. Ao atualizar a CLI, confira esse formato. Se a Vercel falhar, a nova API continua ativa. Mantenha compatibilidade com a interface anterior e repita apenas o frontend depois da correção.
+
+Pushes e execuções manuais na `main` compartilham uma [fila do GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) desde a CI até o fim da publicação. Isso reduz o paralelismo e evita publicações simultâneas entre essas execuções. A fila segue a ordem de entrada, sem garantir a ordem dos commits. Para repetir uma publicação, prefira uma nova execução manual na `main` atual.
+
+### GitHub Actions Secrets
+
+Cadastre em **Settings → Secrets and variables → Actions → Repository secrets**.
+
+| Secret | Valor |
+| --- | --- |
+| `RAILWAY_TOKEN` | Project Token da Railway vinculado ao ambiente de produção do projeto |
+| `RAILWAY_SERVICE` | Nome ou ID do serviço da API nesse ambiente |
+| `VERCEL_TOKEN` | Token de acesso com permissão de deploy no projeto |
+| `VERCEL_ORG_ID` | ID da equipe ou conta proprietária do projeto |
+| `VERCEL_PROJECT_ID` | ID do projeto Next.js |
+
+### Railway · variáveis do serviço da API
+
+Use PostgreSQL 17 com volume persistente e rede privada. Nas [referências da Railway](https://docs.railway.com/variables), ajuste `Postgres` ao nome do serviço e confira se `PGHOST` e `PGPORT` são internos.
+
+| Variável | Valor em produção |
 | --- | --- |
 | `DB_URL` | `jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}` |
 | `DB_USERNAME` | `${{Postgres.PGUSER}}` |
 | `DB_PASSWORD` | `${{Postgres.PGPASSWORD}}` |
-| `JWT_SECRET` | Chave exclusiva de produção, aleatória e estável entre deploys |
-| `PROFESSOR_EMAIL`, `PROFESSOR_PASSWORD` | Apenas no bootstrap do primeiro ADMIN, mesmo com o prefixo legado |
-| `PORT` | Injetada pela Railway. O Spring usa 8080 quando ausente |
-| `JAVA_TOOL_OPTIONS` | Opcional. Comece com `-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError` e monitore a memória total |
+| `JWT_SECRET` | Chave exclusiva e estável, gerada com `openssl rand -hex 32` ou equivalente |
+| `PROFESSOR_EMAIL` | Apenas no primeiro boot sem ADMIN. E-mail controlado pelo administrador, diferente do professor legado |
+| `PROFESSOR_PASSWORD` | Apenas no primeiro boot sem ADMIN. Senha aleatória selada, mínimo de 12 caracteres e máximo de 72 bytes UTF-8 |
+| `JAVA_TOOL_OPTIONS` | `-XX:MaxRAMPercentage=70.0 -XX:+UseSerialGC` |
+| `TZ` | `America/Sao_Paulo` |
+| `PORT` | Injetada pela Railway, sem configuração manual |
 
-A JVM também lê `JAVA_TOOL_OPTIONS` automaticamente. Como o entrypoint expande a variável, use apenas opções que tolerem repetição, sem agentes, segredos ou argumentos com espaços internos. Reserve memória para threads, metaspace e buffers nativos.
+A JVM lê `JAVA_TOOL_OPTIONS` automaticamente e o entrypoint atual também expande a variável. Evite opções que não toleram repetição. Monitore a memória nativa além do heap.
 
-Configure o [healthcheck da Railway](https://docs.railway.com/deployments/healthchecks) em `/health` e gere um domínio público HTTPS para a API. O endpoint retorna 503 enquanto o Spring recusa tráfego e 200 após a inicialização, sem expor detalhes internos. Ele indica prontidão da aplicação e não executa uma consulta ao banco a cada chamada.
+### Vercel · variáveis de servidor em Production
 
-### Primeiro administrador em produção
-
-1. Antes de abrir o acesso ao público, configure **somente no serviço da API** um e-mail sob seu controle em `PROFESSOR_EMAIL`. Use um endereço diferente do professor legado. Gere uma senha aleatória exclusiva em um gerenciador de senhas (por exemplo, 32 caracteres ASCII aleatórios) e armazene em `PROFESSOR_PASSWORD` como [variável selada da Railway](https://docs.railway.com/variables). Não reutilize credenciais locais. Não coloque esses valores no Git, na imagem ou no frontend.
-2. Inicie uma instância da API. Se ainda não houver ADMIN, o bootstrap grava a conta com hash BCrypt. Ele não promove um professor existente e não redefine uma senha já cadastrada. Se já houver ADMIN, use a conta existente.
-3. Pelo frontend HTTPS configurado abaixo, entre em `/login` com a senha temporária e conclua a troca obrigatória em `/alterar-senha`. Confira o redirecionamento para `/admin/usuarios`. A exigência vale apenas para o novo ADMIN provisionado. Contas existentes preservam suas senhas e pendências. Guarde a nova senha no gerenciador e saia.
-4. Remova as duas variáveis de bootstrap, aplique o novo deploy com o mesmo banco e confirme o login com a nova senha. Só então libere o acesso. Para operar a agenda, crie uma conta Professor no painel. Contas criadas pelo painel exigem troca no primeiro acesso.
-
-### Vercel · frontend e BFF
-
-Importe o mesmo repositório com **Root Directory** `english-teacher-hub-frontend`, preset Next.js, Node.js 24 e build `npm run build`. Mantenha o runtime de servidor para as rotas `/api/*`.
-
-| Variável de servidor | Exemplo de produção |
+| Variável | Valor em produção |
 | --- | --- |
-| `APP_ORIGIN` | `https://aulas.example.org` ou `https://meu-projeto.vercel.app` |
-| `API_BASE_URL` | `https://meu-servico.up.railway.app`, sem `/api` |
+| `API_BASE_URL` | Origem HTTPS pública da API, sem `/api`, por exemplo `https://meu-servico.up.railway.app` |
+| `APP_ORIGIN` | Origem HTTPS exata do navegador, por exemplo `https://aulas.example.org`, sem caminho ou curinga |
 
-Use uma origem HTTPS exata por ambiente. Escolha um domínio canônico e redirecione aliases para ele. Para Preview, configure uma URL estável própria e uma API de teste. Não use curingas. O BFF ignora cabeçalhos de proxy ao decidir qual origem aceitar. A variável anterior `BACKEND_API_URL` só é usada na ausência de `API_BASE_URL`.
+Redirecione aliases para a origem canônica. Mantenha essas variáveis sem `NEXT_PUBLIC_` e as credenciais da API fora da Vercel. Após mudanças, publique o frontend novamente.
 
-Não use o prefixo `NEXT_PUBLIC_` nem copie credenciais do backend para a Vercel. Após mudar [variáveis de ambiente](https://vercel.com/docs/environment-variables), faça novo deploy no ambiente afetado.
+### Primeiro deploy
+
+**Mantenha o auto-deploy Git desativado na Railway e na Vercel.** Crie serviços sem vincular o repositório ou desconecte as integrações existentes. O [vercel.json](english-teacher-hub-frontend/vercel.json) também desativa deploys Git. As CLIs recebem cada módulo como raiz. Deixe o Root Directory padrão em ambas as plataformas.
+
+1. Provisione o banco na Railway. Confira a versão principal 17 com `SHOW server_version;` e permita a criação de `btree_gist` pela V2 ou instale a extensão previamente.
+2. Crie um serviço vazio para a API no mesmo ambiente, configure as variáveis acima e gere o domínio HTTPS. O [railway.toml](english-teacher-hub-backend/railway.toml) seleciona o Dockerfile, aguarda até 180 segundos por `GET /health` e define reinício `ON_FAILURE`. O endpoint retorna 503 até o Spring aceitar tráfego e 200 quando pronto.
+3. Crie o projeto Vercel com preset Next.js e Node 24. Configure o domínio canônico e as duas variáveis de Production. O workflow executa `vercel pull`, `vercel build` e `vercel deploy --prebuilt` em produção.
+4. Cadastre os cinco secrets antes do primeiro push com mudanças nos módulos. Com o workflow disponível na `main`, se ainda não houve publicação, execute manualmente com ambos marcados. Confira o sucesso da API e, em seguida, da interface.
+5. Entre em `/login`, troque a senha temporária e confira `/admin/usuarios`. Remova `PROFESSOR_EMAIL` e `PROFESSOR_PASSWORD` do serviço, aplique a alteração e confirme o login com a nova senha. O bootstrap preserva nome, senha e status de contas existentes. Na atualização da v1, a V7 conserva a conta legada como PROFESSOR. Crie um professor pelo painel se necessário.
 
 ### Conferência após publicação
 
