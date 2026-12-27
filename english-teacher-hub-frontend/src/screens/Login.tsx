@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { entrar, mensagem } from "@/services/api";
 import { inicio } from "@/lib/sessao";
@@ -26,12 +26,17 @@ export function Login({ motivo }: { motivo?: string }) {
   return <form className="acesso" onSubmit={enviar}>
     <p className="sobretitulo">Teacher Hub</p>
     <h1>Boas-vindas!</h1>
-    <p className="muted mb-8">Gestão de aulas particulares de idiomas.</p>
-    <label>E-mail<input name="email" type="email" autoComplete="username" required placeholder="professor@exemplo.com" /></label>
+    <p className="muted">Entre para acessar sua conta.</p>
+    <label htmlFor="email">E-mail</label>
+    <div className="campo-login">
+      <Mail aria-hidden />
+      <input id="email" name="email" type="email" autoComplete="username" required placeholder="professor@exemplo.com" />
+    </div>
     <label htmlFor="senha">Senha</label>
-    <div className="relative">
-      <input id="senha" name="senha" className="pr-12" required type={visivel ? "text" : "password"} autoComplete="current-password" />
-      <button className="icone absolute right-1 top-1" type="button" aria-label={visivel ? "Ocultar senha" : "Mostrar senha"} onClick={() => mostrar(!visivel)}>
+    <div className="campo-login">
+      <LockKeyhole aria-hidden />
+      <input id="senha" name="senha" required type={visivel ? "text" : "password"} autoComplete="current-password" placeholder="Digite sua senha" />
+      <button className="icone" type="button" aria-label={visivel ? "Ocultar senha" : "Mostrar senha"} onClick={() => mostrar(!visivel)}>
         {visivel ? <EyeOff /> : <Eye />}
       </button>
     </div>

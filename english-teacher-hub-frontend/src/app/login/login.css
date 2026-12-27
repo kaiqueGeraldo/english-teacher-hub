@@ -1,0 +1,60 @@
+html:has(main.login) { scrollbar-gutter: auto }
+.login {
+  display: grid;
+  grid-template-columns: 46% 1fr;
+  min-height: 100dvh;
+  background: white;
+}
+.login .painel {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: clamp(28px, 3vw, 56px);
+  color: white;
+  background: radial-gradient(ellipse at 50% 42%, #19574d, transparent 70%), #103f3b;
+}
+.login .marca { font-size: 20px }
+.login .marca span { background: #ccf18a; color: #103f3b }
+.login .chamada {
+  place-self: center;
+  width: min(100%, 62dvh, 580px);
+  padding-block: 26px 56px;
+  text-align: center;
+}
+.login .chamada p {
+  margin-top: clamp(24px, 4vh, 48px);
+  font: 500 clamp(42px, min(4.3vw, 7.5vh), 76px)/1.06 Georgia, serif;
+  letter-spacing: -.045em;
+}
+.login .chamada em { color: #ccf18a }
+
+.acesso { margin: auto; width: min(416px, 84%); padding-block: 40px }
+.acesso .sobretitulo { display: flex; align-items: center; gap: 10px }
+.acesso .sobretitulo::before { content: ""; width: 28px; height: 2px; background: currentColor }
+.acesso h1 { font-size: clamp(34px, 3.5vw, 46px); line-height: 1.15; margin: 12px 0 10px }
+.acesso .muted { margin-bottom: 36px; font-size: 16px }
+.acesso label { margin-bottom: 8px }
+.campo-login { position: relative; display: flex; align-items: center }
+.campo-login + label { margin-top: 22px }
+.campo-login > svg { position: absolute; left: 16px; width: 19px; color: #657d79; pointer-events: none }
+.campo-login:focus-within > svg { color: var(--green) }
+.campo-login input { min-height: 52px; padding-left: 46px; border-radius: 12px }
+.campo-login input::placeholder { color: #6c7c81; opacity: 1 }
+.campo-login input:focus { border-color: var(--green); outline: 3px solid #096e5c20; outline-offset: 0 }
+.campo-login #senha { padding-right: 52px }
+.campo-login .icone { position: absolute; right: 5px; width: 42px; min-height: 42px }
+.acesso .primario { min-height: 52px; font-size: 16px; border-radius: 12px; gap: 12px }
+
+@media (max-width: 850px) {
+  .login { grid-template-columns: 1fr; grid-template-rows: auto 1fr }
+  .login .painel { padding: 20px 7% 16px }
+  .login .marca { font-size: 17px; gap: 9px }
+  .login .chamada { width: min(84%, 34dvh, 320px); padding: 12px 0 4px }
+  .login .chamada p, .acesso .sobretitulo { display: none }
+  .acesso { padding-block: 28px; width: min(416px, 86%); margin-top: min(6dvh, 56px) }
+  .acesso h1 { margin-top: 0 }
+  .acesso .muted { margin-bottom: 24px }
+}
+@media (max-width: 850px) and (max-height: 680px) {
+  .login .chamada { display: none }
+  .acesso { margin-top: auto }
+}
