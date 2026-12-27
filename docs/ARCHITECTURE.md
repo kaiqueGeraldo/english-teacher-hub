@@ -13,7 +13,7 @@ Monólito Spring Boot com banco PostgreSQL e um painel Next.js. O navegador fala
 | .github/workflows/ci.yml e scripts | GitHub Actions com Java 21 e Node 24, caches Maven/npm, lint, tipos, testes, build e E2E | Simplificar para Linux, sem probes remotos, scripts proprietários de orquestração e matriz Windows |
 | .gitignore | Ausente na raiz consultada. Consolidar regras dos módulos para target, .next, node_modules, segredos e IDE, preservando .env.example | Nenhuma cópia de artefatos locais |
 
-Na Fatia 1, por decisão aprovada, o Compose e os testes usam `postgres:17-alpine`. O Dockerfile segue o padrão de release da referência, com JAR local sobre `eclipse-temurin:21-jdk`. O script `iniciar.ps1` coordena o Docker Desktop e o Compose. A API usa a porta 8080, o PostgreSQL usa 5433 no host e 5432 internamente. As demais versões seguem a referência. Antes da publicação, revisar correções compatíveis de segurança e registrar qualquer divergência. Redis, infraestrutura multi-tenant e comunicação externa ficam fora.
+Na Fatia 1, por decisão aprovada, o Compose e os testes usam `postgres:17-alpine`. Na v1.0.0, o Dockerfile compila com Maven Wrapper sobre `eclipse-temurin:21-jdk` e executa o JAR sem privilégios sobre `eclipse-temurin:21-jre`. A Railway injeta `PORT` e consulta `GET /health` após o provisionamento. O script `iniciar.ps1` coordena o Docker Desktop e o Compose. A API usa a porta 8080, o PostgreSQL usa 5433 no host e 5432 internamente. As demais versões seguem a referência. Antes da publicação, revisar correções compatíveis de segurança e registrar qualquer divergência. Redis, infraestrutura multi-tenant e comunicação externa ficam fora.
 
 ## DER lógico
 

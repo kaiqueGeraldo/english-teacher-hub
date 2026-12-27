@@ -9,11 +9,11 @@ JWT de 24 horas. Apenas avulsas e remarcações pontuais podem ocupar INTERVALO 
 No Windows, antes de qualquer comando Maven, selecione o JDK 21 somente na sessão. Preserve o JDK 25 global. Em Linux e no CI, use o JDK 21 do ambiente.
 
 ```powershell
-$env:JAVA_HOME = "C:\Users\Aluga.com\.jdks\jdk-21"
+$env:JAVA_HOME = "$env:USERPROFILE\.jdks\jdk-21"
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 ```
 
-Use `./iniciar.ps1` no Windows para iniciar o Docker Desktop se necessário, empacotar a API, subir o Compose e iniciar o Next. Use `-SomenteBackend` para dispensar o frontend. Imagens `eclipse-temurin:21-jdk` e `postgres:17-alpine`. Portas locais 8080 (API), 5433 (banco) e 3000 (Next). A porta 8085 pertence ao outro projeto. Validar ponta a ponta apenas com API e PostgreSQL reais.
+Use `./iniciar.ps1` no Windows para iniciar o Docker Desktop se necessário, compilar a API no estágio de build do Compose, subir os serviços e iniciar o Next. Use `-SomenteBackend` para dispensar o frontend. Imagens `eclipse-temurin:21-jdk` e `postgres:17-alpine`. Portas locais 8080 (API), 5433 (banco) e 3000 (Next). A porta 8085 pertence ao outro projeto. Validar ponta a ponta apenas com API e PostgreSQL reais.
 
 ## Ordem de trabalho
 

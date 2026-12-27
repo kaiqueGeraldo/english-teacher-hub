@@ -13,6 +13,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.availability.ApplicationAvailability;
+import org.springframework.boot.availability.ReadinessState;
 import org.springframework.boot.webmvc.test.autoconfigure.*;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -29,6 +31,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({SecurityConfig.class, JwtService.class, AuthService.class, AlunoService.class})
 class FatiaUmMvcTest {
     @Autowired MockMvc mvc;
+    @MockitoBean ApplicationAvailability disponibilidade;
+
+    @Test void healthPublicoDependeDaProntidao() throws Exception {
+        when(disponibilidade.getReadinessState()).thenReturn(
+                ReadinessState.REFUSING_TRAFFIC, ReadinessState.ACCEPTING_TRAFFIC);
+        mvc.perform(get("/health")).andExpect(status().isServiceUnavailable());
+        mvc.perform(get("/health")).andExpect(status().isOk()).andExpect(content().string(""));
+        mvc.perform(post("/health")).andExpect(status().isUnauthorized());
+    }
+
     @Autowired JwtService jwt;
     @Autowired ObjectMapper mapper;
     @Autowired PasswordEncoder encoder;

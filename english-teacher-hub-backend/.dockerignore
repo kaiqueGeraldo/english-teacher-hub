@@ -1,4 +1,7 @@
 *
-!target/
-target/*
-!target/*.jar
+!pom.xml
+!.mvn/
+!.mvn/**
+!mvnw
+!src/
+!src/**

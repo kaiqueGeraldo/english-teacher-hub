@@ -6,6 +6,8 @@ const origin = "http://localhost:3000";
 const ctx = (rota: string) => ({ params: Promise.resolve({ path: rota.split("/") }) });
 
 beforeEach(() => {
+  vi.stubEnv("VERCEL", undefined);
+  vi.stubEnv("API_BASE_URL", undefined);
   vi.stubEnv("APP_ORIGIN", origin);
   vi.stubEnv("BACKEND_API_URL", "http://localhost:8080");
 });
@@ -130,4 +132,40 @@ it("permite apenas os métodos previstos para acompanhamento e exportação", as
       .toBe(leitura ? 404 : 200);
   }
   expect(enviar).toHaveBeenCalledTimes(5);
+});
+
+it.each(["https://hub.vercel.app", "https://aulas.example.org"])("aceita apenas %s atrás do proxy", async (publica) => {
+  vi.stubEnv("VERCEL", "1");
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("APP_ORIGIN", publica + "/");
+  vi.stubEnv("API_BASE_URL", "https://api.example.org/");
+  const enviar = vi.fn().mockResolvedValue(Response.json({ token: "teste", professor: { id: 1 } }));
+  vi.stubGlobal("fetch", enviar);
+  const login = (origin: string) => POST(new NextRequest("http://interno/api/auth/login", {
+    method: "POST", headers: { origin, "x-forwarded-host": "outro.vercel.app", "x-forwarded-proto": "http" },
+  }), ctx("auth/login"));
+  expect((await login("https://outro.vercel.app")).status).toBe(403);
+  const resposta = await login(publica);
+  expect(resposta.cookies.get("eth_session")).toMatchObject({ secure: true, httpOnly: true, sameSite: "lax" });
+  expect(enviar).toHaveBeenCalledTimes(1);
+  expect(enviar.mock.calls[0][0]).toBe("https://api.example.org/auth/login");
+  const saida = await POST(new NextRequest(origin + "/api/auth/logout", {
+    method: "POST", headers: { origin: publica },
+  }), ctx("auth/logout"));
+  expect(saida.cookies.get("eth_session")).toMatchObject({ secure: true, httpOnly: true, sameSite: "lax", maxAge: 0 });
+});
+
+it.each(["http://api.example.org", "http://localhost:8080", "https://*.vercel.app",
+  "https://usuario@api.example.org", "https://api.example.org/rota", "null", ""])
+("recusa configuração inválida na Vercel antes do fetch (%s)", async (valor) => {
+  vi.stubEnv("VERCEL", "1");
+  const enviar = vi.fn();
+  vi.stubGlobal("fetch", enviar);
+  vi.stubEnv("APP_ORIGIN", valor);
+  const req = new NextRequest(origin + "/api/auth/login", { method: "POST", headers: { origin: valor } });
+  expect((await POST(req, ctx("auth/login"))).status).toBe(403);
+  vi.stubEnv("API_BASE_URL", valor);
+  const leitura = new NextRequest(origin + "/api/alunos", { headers: { cookie: "eth_session=teste" } });
+  expect((await GET(leitura, ctx("alunos"))).status).toBe(502);
+  expect(enviar).not.toHaveBeenCalled();
 });

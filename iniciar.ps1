@@ -3,11 +3,6 @@
 param([switch]$SomenteBackend)
 
 $ErrorActionPreference = 'Stop'
-$jdk = "$env:USERPROFILE\.jdks\jdk-21"
-if (-not (Test-Path "$jdk\bin\javac.exe")) {
-    throw "JDK 21 nao encontrado em $jdk."
-}
-
 if (-not $SomenteBackend) {
     $teste = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Any, 3000)
     try {
@@ -47,17 +42,6 @@ try {
         }
     }
 
-    $javaAnterior = $env:JAVA_HOME
-    $pathAnterior = $env:Path
-    try {
-        $env:JAVA_HOME = $jdk
-        $env:Path = "$jdk\bin;$pathAnterior"
-        .\mvnw.cmd package -DskipTests
-        if ($LASTEXITCODE -ne 0) { throw 'Falha ao empacotar a API.' }
-    } finally {
-        $env:JAVA_HOME = $javaAnterior
-        $env:Path = $pathAnterior
-    }
     docker compose up -d --build --wait
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao subir os servicos. Verifique docker compose logs no backend.' }
     docker compose ps

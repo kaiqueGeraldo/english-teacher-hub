@@ -1,91 +1,164 @@
-# English Teacher Hub
+# English Teacher Hub · v1.0.0
 
-Painel privado para um professor de inglês organizar a semana e retomar o contexto de cada aluno antes da aula.
+Aplicação para um professor de inglês organizar alunos, horários e acompanhamento pedagógico. O fluxo começa nas pendências do dia, passa pela preparação e pelo registro das aulas e mantém o histórico de cada aluno.
 
-Fatia 1 validada localmente. Fatia 2 autorizada. Aguardar novo aceite antes da Fatia 3.
+## Funcionalidades
 
-JWT de 24 horas. Apenas avulsas e remarcações pontuais podem ocupar INTERVALO ou BLOQUEADO com confirmação explícita e `permitirForaDaGrade: true`. Recorrências exigem LIVRE. Nunca permitir sobreposição. Remarcação para hoje ou dia posterior, inclusive em horário já passado hoje, com destino diferente da origem.
+| Área | O que o professor pode fazer |
+| --- | --- |
+| Dashboard operacional | Consultar pendências de registro e identificar aulas que precisam de preparação. |
+| Agenda semanal | Configurar disponibilidade, criar aulas avulsas e recorrências em lote, alterar ou encerrar horários fixos e tratar exceções pontuais. Remarcações e cancelamentos aceitam motivo opcional. |
+| Planejamento e registro pós-aula | Preparar a aula, manter o plano ao remarcar, registrar o que foi trabalhado e corrigir o registro. |
+| Perfil do aluno | Consultar dados e combinados, acompanhar a evolução de nível e filtrar o histórico paginado por situação da aula. |
+| Inativação assistida | Revisar o impacto de pausar ou inativar um aluno antes de confirmar as alterações na agenda. |
+| Compartilhamento | Copiar horários livres da semana sem divulgar nomes ou dados de outros alunos. |
 
-## Executar no Windows
+Os horários seguem `America/Sao_Paulo`. Recorrências exigem espaço livre. Só avulsas e remarcações pontuais admitem intervalo ou bloqueio com confirmação explícita. Nenhuma operação admite sobreposição.
 
-Use JDK 21 em `$env:USERPROFILE\.jdks\jdk-21`, Docker Desktop com Compose, Node 24 e npm. Os comandos usam PowerShell a partir da raiz. Após o login, abra a agenda ou gerencie os alunos pelo menu.
+## Arquitetura
 
-### 1. Configurar o ambiente uma vez
+```text
+Navegador → Next.js /api/* (BFF) → Spring Boot → PostgreSQL 17
+             Vercel                 Railway       rede privada
+```
+
+- **Frontend e BFF** em [Next.js 16 com App Router](english-teacher-hub-frontend/) e TypeScript. O BFF restringe rotas e métodos, valida a origem exata nas mutações e envia o JWT ao Spring como Bearer. O navegador recebe o JWT apenas no cookie `eth_session`, com `HttpOnly`, `SameSite=Lax`, `Path=/` e `Secure` em produção. A sessão dura 24 horas. Sair limpa o cookie, sem revogar tokens já emitidos.
+- **API** em [Java 21 e Spring Boot 4](english-teacher-hub-backend/). O servidor projeta as recorrências da semana e valida conflitos. As escritas usam lock pessimista na agenda e conferem a `revisao` dentro da transação. Isso serializa gravações, custo aceitável para um único professor, e impede que uma tela desatualizada sobrescreva alterações.
+- **Persistência** com [Flyway V1–V6](english-teacher-hub-backend/src/main/resources/db/migration/) e Hibernate `ddl-auto: validate`. A extensão `btree_gist` permite restrições de exclusão por intervalo no PostgreSQL. O banco protege as sessões persistidas e a API também verifica as ocorrências projetadas.
+
+## Execução local no Windows
+
+Use PowerShell 5.1 ou superior, Docker Desktop com contêineres Linux, Compose v2 com `--wait` e suporte a `docker desktop start`. Para a interface, instale Node.js 24 e npm. A imagem compila a API com JDK 21. O JDK local só é necessário para executar Maven fora do Docker.
+
+### Configuração inicial
+
+Na raiz, copie os exemplos uma vez, caso os arquivos locais ainda não existam.
 
 ```powershell
 Copy-Item english-teacher-hub-backend/.env.example english-teacher-hub-backend/.env
 Copy-Item english-teacher-hub-frontend/.env.example english-teacher-hub-frontend/.env.local
 ```
 
-Preencha `DB_PASSWORD`, `JWT_SECRET`, `PROFESSOR_EMAIL` e `PROFESSOR_PASSWORD` no .env do backend. Use valores sem aspas. Para gerar valores independentes para banco e JWT, execute duas vezes o comando abaixo e use uma saída para cada campo.
+1. No [ambiente do backend](english-teacher-hub-backend/.env.example), mantenha `DB_USERNAME=teacher_hub` ou escolha outro usuário. Preencha `DB_PASSWORD` e `JWT_SECRET` com valores distintos. Para a chave, gere 32 bytes aleatórios em hexadecimal, por exemplo com `openssl rand -hex 32`.
+2. Defina `PROFESSOR_EMAIL` e `PROFESSOR_PASSWORD` no primeiro início. A senha exige pelo menos 12 caracteres e no máximo 72 bytes UTF-8. Após criar a conta, remova as duas variáveis. Alterá-las não redefine a senha. As credenciais do PostgreSQL também são inicializadas apenas em volume vazio.
+3. No [ambiente do frontend](english-teacher-hub-frontend/.env.example), mantenha `APP_ORIGIN=http://localhost:3000` e `API_BASE_URL=http://localhost:8080`. Acesse pelo mesmo endereço configurado em `APP_ORIGIN`.
 
-```powershell
-node -p "require('node:crypto').randomBytes(32).toString('hex')"
-```
+O Compose publica o PostgreSQL em `127.0.0.1:5433` e injeta a URL interna da API para o banco. Se mudar `DB_PORT`, ajuste também `DB_URL` para executar a API diretamente no host. Mantenha os arquivos locais fora do Git.
 
-A senha inicial do professor deve ter pelo menos 12 caracteres e no máximo 72 bytes em UTF-8. Após a primeira inicialização, pode remover as duas variáveis do professor. Mudar esses valores não redefine a senha existente. O PostgreSQL também usa a senha inicial apenas ao criar o volume. Se a porta 5433 já estiver ocupada, ajuste `DB_PORT` e `DB_URL` juntos.
-
-### 2. Subir banco, API e interface
+### Inicialização
 
 ```powershell
 .\iniciar.ps1
 ```
 
-O script verifica a porta 3000 antes de subir os serviços. Se estiver ocupada, ele para com um aviso. Inicia o Docker Desktop se necessário, empacota a API sem testes com o JDK 21 e restaura o ambiente Java anterior. O comando `docker compose up -d --build --wait` aguarda os healthchecks do PostgreSQL 17 em 5433 e da API em 8080. O Flyway aplica V1 e V2 em banco vazio ou apenas V2 em banco com V1.
+O script verifica a porta 3000, inicia o Docker Desktop se necessário, executa o build multi-stage e aguarda o banco e a API. Instala as dependências com `npm ci` se faltar `node_modules` e inicia o Next em primeiro plano. Abra [localhost:3000](http://localhost:3000), entre com a conta criada e configure a grade semanal.
 
-Em seguida o script executa `npm ci` somente se faltar `node_modules` e mantém `npm run dev` em primeiro plano em [localhost:3000](http://localhost:3000). Para iniciar somente os contêineres e liberar o terminal, use `.\iniciar.ps1 -SomenteBackend`. Essa opção dispensa a porta 3000 e o npm.
-
-Para depurar o Spring fora do contêiner, configure o JDK como na seção de verificações, entre no backend e execute `docker compose stop api`, `docker compose up -d --wait db` e `.\mvnw.cmd spring-boot:run`.
-
-Para carregar **opcionalmente** 14 alunos fictícios em desenvolvimento, abra outro terminal no backend depois da inicialização. Em banco sem grade, a carga também cria a semana atual com os fixos de Lara e Bruno e uma avulsa de duas horas na quinta. Repetir a carga preserva a grade existente.
+Para subir apenas banco e API, sem Node ou porta 3000, use o comando abaixo em lugar do anterior.
 
 ```powershell
-Get-Content -Raw -Encoding UTF8 dev/alunos.sql | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U teacher_hub -d teacher_hub
+.\iniciar.ps1 -SomenteBackend
+Invoke-WebRequest -UseBasicParsing http://localhost:8080/health
 ```
 
-### 3. Montar a semana
+Para encerrar, interrompa o Next com Ctrl+C e execute `docker compose down` no diretório do backend. O volume do banco é preservado.
 
-Sem a carga fictícia, clique em **Configurar grade** para revisar e confirmar a semana inicial. Cadastre um aluno ativo e escolha um bloco ou **Nova aula**. Use **Toda semana** para um horário fixo. Ao abrir uma aula recorrente, escolha entre alterar só aquela aula ou o horário fixo a partir de uma data futura. **Nova disponibilidade** cria uma versão a partir de um domingo futuro.
+## Testes e build
 
-Abra [localhost:3000](http://localhost:3000) com as credenciais provisionadas. A URL do navegador precisa coincidir com `APP_ORIGIN`. O BFF usa `BACKEND_API_URL` sem o sufixo /api. Em produção, use HTTPS. Para encerrar, use Ctrl+C no Next e `docker compose down` no backend. O volume mantém os cadastros.
+### Backend
 
-## Verificações
-
-No Windows, antes de rodar Maven manualmente, selecione o JDK 21 apenas na sessão atual. O script de inicialização já configura esse caminho. No backend, com acesso ao Docker, execute os testes com PostgreSQL descartável.
+Com Docker disponível para o Testcontainers, execute na raiz. O ajuste de Java vale apenas para a sessão atual do PowerShell.
 
 ```powershell
-$env:JAVA_HOME = "C:\Users\Aluga.com\.jdks\jdk-21"
+$env:JAVA_HOME = "$env:USERPROFILE\.jdks\jdk-21"
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-.\mvnw.cmd verify
+Set-Location english-teacher-hub-backend
+.\mvnw.cmd -B verify
 ```
 
-Em Linux use `sh ./mvnw verify`. No frontend, após a instalação, execute em sequência com o servidor Next parado.
+No Linux, use JDK 21 e `sh ./mvnw -B verify` no módulo. A suíte completa inclui PostgreSQL 17 descartável. Sem Docker, execute apenas unitários e MVC com `.\mvnw.cmd -B "-Dtest=*Test,!*IntegracaoTest" test`.
+
+### Frontend
+
+Em outro terminal na raiz, com o Next parado, execute a análise estática, os testes unitários e de componentes com Vitest e o build de produção.
 
 ```powershell
+Set-Location english-teacher-hub-frontend
+npm.cmd ci
 npm.cmd run lint
 npm.cmd run typecheck
 npm.cmd test
 npm.cmd run build
 ```
 
-Para o Playwright, use um **banco descartável** com apenas a massa fictícia e os dois servidores iniciados. Os testes criam, alteram e excluem registros. Execute no frontend em um terceiro terminal, com `PROFESSOR_EMAIL` e `PROFESSOR_PASSWORD` da conta de teste disponíveis no ambiente do processo. Não grave essas credenciais no frontend.
+### Playwright com API e PostgreSQL reais
+
+**Use um banco descartável.** Os cenários modificam registros e dependem da massa fictícia. Com as portas locais livres e o backend configurado para uma conta de teste, execute na raiz em um terminal dedicado. O nome de projeto separa o volume do ambiente habitual.
 
 ```powershell
-npm.cmd run test:e2e:install -- chromium
-npm.cmd run test:e2e
+$env:COMPOSE_PROJECT_NAME = "teacher-hub-e2e"
+.\iniciar.ps1 -SomenteBackend
+Set-Location english-teacher-hub-backend
+$OutputEncoding = [Text.UTF8Encoding]::new($false)
+Get-Content -Raw -Encoding UTF8 dev/alunos.sql | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U teacher_hub -d teacher_hub
 ```
 
-Para usar o Google Chrome já instalado, defina `$env:PLAYWRIGHT_CHANNEL="chrome"` em vez de instalar o Chromium. Para reproduzir o fluxo do [CI](.github/workflows/ci.yml), rode `npm.cmd start` após o build no lugar de `npm.cmd run dev` e defina `$env:E2E_PRODUCTION="true"` no terminal dos testes. O CI também verifica a segunda inicialização da API no mesmo banco antes da carga de demonstração.
+Ajuste `-U` se mudou o usuário. A carga pressupõe um banco de teste novo. No terminal do frontend, após o build, execute `npm.cmd start`. Em outro terminal na raiz, informe as credenciais descartáveis somente ao processo de teste.
+
+```powershell
+Set-Location english-teacher-hub-frontend
+npm.cmd run test:e2e:install -- chromium
+$conta = Get-Credential -Message "Conta de teste do professor"
+$env:PROFESSOR_EMAIL = $conta.UserName
+$env:PROFESSOR_PASSWORD = $conta.GetNetworkCredential().Password
+$env:E2E_PRODUCTION = "true"
+try { npm.cmd run test:e2e } finally {
+    Remove-Item Env:PROFESSOR_EMAIL, Env:PROFESSOR_PASSWORD, Env:E2E_PRODUCTION
+}
+```
+
+Para usar o Chrome instalado, defina `PLAYWRIGHT_CHANNEL=chrome` e dispense a instalação do Chromium. O [CI](.github/workflows/ci.yml) também verifica reinicialização, seis migrations e reaplicação da carga antes dos cenários desktop e celular.
+
+## Deploy do monorepo
+
+### Railway · PostgreSQL 17 e API
+
+1. Crie um serviço PostgreSQL com volume persistente e versão principal **17**. Confira com `SHOW server_version;`. Garanta que o usuário da aplicação possa criar a extensão `btree_gist` na V2 ou solicite sua instalação prévia no banco de destino. Mantenha o banco na rede privada.
+2. Crie outro serviço no mesmo projeto e ambiente a partir do GitHub. Use **Root Directory** `/english-teacher-hub-backend`, builder Dockerfile e o comando de início da imagem. O estágio JDK 21 guarda dependências em camada separada e o runtime JRE 21 executa apenas o JAR como UID 10001.
+3. Configure as [referências entre serviços](https://docs.railway.com/variables) abaixo. Substitua `Postgres` pelo nome real do serviço e confira se `PGHOST` e `PGPORT` apontam para o endereço interno.
+
+| Variável da API | Valor |
+| --- | --- |
+| `DB_URL` | `jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}` |
+| `DB_USERNAME` | `${{Postgres.PGUSER}}` |
+| `DB_PASSWORD` | `${{Postgres.PGPASSWORD}}` |
+| `JWT_SECRET` | Chave exclusiva de produção, aleatória e estável entre deploys |
+| `PROFESSOR_EMAIL`, `PROFESSOR_PASSWORD` | Apenas para provisionar a primeira conta |
+| `PORT` | Injetada pela Railway. O Spring usa 8080 quando ausente |
+| `JAVA_TOOL_OPTIONS` | Opcional. Comece com `-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError` e monitore a memória total |
+
+A JVM também lê `JAVA_TOOL_OPTIONS` automaticamente. Como o entrypoint expande a variável, use apenas opções que tolerem repetição, sem agentes, segredos ou argumentos com espaços internos. Reserve memória para threads, metaspace e buffers nativos.
+
+Configure o [healthcheck da Railway](https://docs.railway.com/deployments/healthchecks) em `/health` e gere um domínio público HTTPS para a API. O endpoint retorna 503 enquanto o Spring recusa tráfego e 200 após a inicialização, sem expor detalhes internos. Ele indica prontidão da aplicação e não executa uma consulta ao banco a cada chamada.
+
+### Vercel · frontend e BFF
+
+Importe o mesmo repositório com **Root Directory** `english-teacher-hub-frontend`, preset Next.js, Node.js 24 e build `npm run build`. Mantenha o runtime de servidor para as rotas `/api/*`.
+
+| Variável de servidor | Exemplo de produção |
+| --- | --- |
+| `APP_ORIGIN` | `https://aulas.example.org` ou `https://meu-projeto.vercel.app` |
+| `API_BASE_URL` | `https://meu-servico.up.railway.app`, sem `/api` |
+
+Use uma origem HTTPS exata por ambiente. Escolha um domínio canônico e redirecione aliases para ele. Para Preview, configure uma URL estável própria e uma API de teste. Não use curingas. O BFF ignora cabeçalhos de proxy ao decidir qual origem aceitar. A variável anterior `BACKEND_API_URL` só é usada na ausência de `API_BASE_URL`.
+
+Não use o prefixo `NEXT_PUBLIC_` nem copie credenciais do backend para a Vercel. Após mudar [variáveis de ambiente](https://vercel.com/docs/environment-variables), faça novo deploy no ambiente afetado.
+
+### Conferência após publicação
+
+- Verifique HTTP 200 em `GET /health` na API e 401 em `GET /auth/user` sem token.
+- Abra o domínio canônico, entre e confira o dashboard e a agenda. Verifique no navegador as flags do cookie e a ausência do JWT no JSON de login.
+- Saia e confirme que as páginas privadas voltam a exigir autenticação. Uma mutação sem `Origin` válido no BFF deve retornar 403.
 
 ## Documentação
 
-1. [Arquitetura e modelo de dados](docs/ARCHITECTURE.md) explica a diferença entre mudar uma única aula e mudar o horário fixo.
-2. [Contrato da API](docs/API_CONTRACT.md) define as operações compartilhadas entre os dois módulos.
-3. [Plano de entrega](docs/TASKS.md) organiza os cenários de aceite por fatia vertical.
-4. [Convenções do projeto](AGENTS.md) orienta futuras sessões de desenvolvimento.
-
-## Cenário futuro de acompanhamento (Fatia 3, ainda sem implementação)
-
-Uma aluna tem aula toda quarta das 19h às 20h e toda sexta das 20h às 21h. O professor prepara a aula de quarta, depois a transfere para quinta às 18h. O planejamento acompanha a aula. A quarta fica livre naquela semana, a quinta passa a aparecer ocupada e a sexta continua igual. A mensagem de horários livres omite o nome da aluna. Na semana seguinte, a quarta volta ao horário normal.
-
-Se a mudança para quinta passar a ser permanente, o professor escolhe quando ela começa. O sistema preserva o histórico e mostra eventuais conflitos com planos e exceções futuras antes de confirmar a mudança.
+[Arquitetura e modelo de dados](docs/ARCHITECTURE.md) · [Contrato da API](docs/API_CONTRACT.md) · [Histórico de implementação e validações](docs/TASKS.md)

@@ -2,7 +2,7 @@
 
 Base pública do BFF `/api`. O BFF encaminha o caminho sem o prefixo para o Spring. JSON UTF-8, UUID como string, datas YYYY-MM-DD, horas HH:mm em America/Sao_Paulo. Dia ISO 1 segunda a 7 domingo, exibição iniciando no domingo. Listas paginadas usam page a partir de 0 e size padrão 20, máximo 100. Resposta com itens, page, size e total.
 
-Rotas privadas exceto login. Sucesso 200, criação 201 e saída ou exclusão 204. Erros com codigo, mensagem, campos opcionais e conflitos opcionais (data, inicio, fim, motivo). 400 para formato, 401 sem autenticação, 403 origem recusada, 404 recurso ausente, 409 conflito e 422 regra de negócio inválida. Códigos de conflito incluem SOBREPOSICAO, INDISPONIVEL, VERSAO_DESATUALIZADA, PLANO_PENDENTE, EXCECAO_EXISTENTE, ALUNO_VINCULADO e ESTADO_INVALIDO.
+Rotas do BFF privadas exceto login. Mutações exigem a origem exata de `APP_ORIGIN`. Apenas no Spring, `GET /health` é público e retorna 200 quando pronto ou 503 enquanto indisponível, sem corpo. Sucesso 200, criação 201 e saída ou exclusão 204. Erros com codigo, mensagem, campos opcionais e conflitos opcionais (data, inicio, fim, motivo). 400 para formato, 401 sem autenticação, 403 origem recusada, 404 recurso ausente, 409 conflito e 422 regra de negócio inválida. Códigos de conflito incluem SOBREPOSICAO, INDISPONIVEL, VERSAO_DESATUALIZADA, PLANO_PENDENTE, EXCECAO_EXISTENTE, ALUNO_VINCULADO e ESTADO_INVALIDO.
 
 ## Identidade e alunos
 

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { origemConfigurada } from "@/lib/origem";
 import { backend, cookieSessao } from "@/lib/backend";
 
 type Contexto = { params: Promise<{ path: string[] }> };
@@ -27,7 +28,7 @@ function sessao(res: NextResponse, valor: string) {
 
 async function encaminhar(req: NextRequest, ctx: Contexto) {
   const { method } = req;
-  if (method !== "GET" && req.headers.get("origin") !== process.env.APP_ORIGIN) {
+  if (method !== "GET" && req.headers.get("origin") !== origemConfigurada(process.env.APP_ORIGIN)) {
     return erro(403, "ORIGEM_INVALIDA", "Origem não autorizada.");
   }
   const rota = (await ctx.params).path.join("/");

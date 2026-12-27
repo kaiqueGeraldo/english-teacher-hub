@@ -12,7 +12,7 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       APP_ORIGIN: http://localhost:3000
-      BACKEND_API_URL: http://127.0.0.1:8080
+      API_BASE_URL: http://127.0.0.1:8080
       DB_URL: jdbc:postgresql://127.0.0.1:5433/teacher_hub
       DB_USERNAME: teacher_hub
       PROFESSOR_EMAIL: professor@example.invalid
