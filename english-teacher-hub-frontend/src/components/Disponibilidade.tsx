@@ -27,7 +27,7 @@ export function Horas({ valor, mudar, aula = false, minimo = "00:00", maximo = "
 
 export function Disponibilidade({ grade, mudar, grades, atual, excluir, desatualizada }: {
   grade: Grade; mudar: (v: Grade) => void; grades: Grade[]; atual: string;
-  excluir: (id: string) => void; desatualizada: boolean;
+  excluir?: (id: string) => void; desatualizada?: boolean;
 }) {
   const [rascunho, guardar] = useState(grade);
   const confirmar = useConfirm();
@@ -98,7 +98,7 @@ export function Disponibilidade({ grade, mudar, grades, atual, excluir, desatual
           faixas.map(f => ({ ...f, diaSemana })))],
       })}>Aplicar este dia de segunda a sexta</button>
     </div>
-    {!grade.id && futuras.length > 0 && <section className="border-t border-(--line) pt-3 space-y-2">
+    {excluir && !grade.id && futuras.length > 0 && <section className="border-t border-(--line) pt-3 space-y-2">
       <h3 className="font-semibold">Disponibilidades agendadas</h3>
       {futuras.map(f => <div className="acoes justify-between" key={f.id}>
         <span className="muted">{brasileira(f.vigenteDesde)} · {f.inicio} – {f.fim}</span>

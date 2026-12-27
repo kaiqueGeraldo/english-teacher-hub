@@ -11,7 +11,7 @@ export function Sair() {
   const [erro, informar] = useState(false);
   async function encerrar() {
     if (ocupado || !await confirmar({
-      title: "Sair da conta?", description: "Você precisará entrar novamente para acessar sua agenda.",
+      title: "Sair da conta?", description: "Você precisará entrar novamente para acessar sua conta.",
       confirmLabel: "Sair", variant: "danger",
     })) return;
     ocupar(true);

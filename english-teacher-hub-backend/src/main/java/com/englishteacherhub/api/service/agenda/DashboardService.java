@@ -27,7 +27,7 @@ public class DashboardService {
     public record Dia(LocalDate data, long totalAulas, long realizadas, long agendadas) {}
     public record Resumo(long totalAulas, long realizadas, long restantes, int aulasHoje,
                          long pendenciasRegistro, long alunosAtivos, long minutosSemanais, int semPlanoProximos7Dias) {}
-    public record Dashboard(LocalDate hoje, long revisao, Resumo resumoSemana, List<Aula> aulasHoje,
+    public record Dashboard(LocalDate hoje, long revisao, boolean disponibilidadeConfigurada, Resumo resumoSemana, List<Aula> aulasHoje,
                             List<Aula> pendenciasRegistro, List<Aula> proximasSemPlanejamento,
                             List<Dia> distribuicaoSemana, List<Aula> proximasAulas) {}
 
@@ -70,7 +70,7 @@ public class DashboardService {
         var resumo = new Resumo(semana.size(), distribuicao.stream().mapToLong(Dia::realizadas).sum(),
                 semana.stream().filter(DashboardService::futura).count(), dia.size(), pendentes.total(),
                 alunos.contar(StatusAluno.ATIVO), minutos, preparar.size());
-        return new Dashboard(hoje, banco.revisao(), resumo, dia,
+        return new Dashboard(hoje, banco.revisao(), banco.vigente(hoje) != null, resumo, dia,
                 pendentes.itens().stream().map(resumir).toList(), preparar, distribuicao,
                 proximas.stream().map(resumir).toList());
     }

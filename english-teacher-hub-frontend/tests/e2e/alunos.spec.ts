@@ -66,7 +66,7 @@ test("login do BFF devolve apenas a identidade do professor", async ({ request }
     headers: { Origin: origem }, data: { email, senha },
   });
   expect(resposta.status()).toBe(200);
-  expect(Object.keys(await resposta.json()).sort()).toEqual(["email", "id"]);
+  expect(Object.keys(await resposta.json()).sort()).toEqual(["email", "id", "nome", "papel", "precisaTrocarSenha"]);
 });
 
 test("acesso privado, origem, sessão e saída", async ({ page, context }) => {
@@ -90,9 +90,9 @@ test("acesso privado, origem, sessão e saída", async ({ page, context }) => {
   if (process.env.E2E_PRODUCTION === "true") expect(cookie?.secure).toBe(true);
   expect(Math.abs((cookie?.expires ?? 0) - Date.now() / 1000 - 86400)).toBeLessThan(60);
   expect(await page.evaluate(() => document.cookie.includes("eth_session"))).toBe(false);
-  const identidade = await page.request.get("/api/auth/user");
+  const identidade = await page.request.get("/api/auth/me");
   expect(identidade.status()).toBe(200);
-  expect(Object.keys(await identidade.json()).sort()).toEqual(["email", "id"]);
+  expect(Object.keys(await identidade.json()).sort()).toEqual(["email", "id", "nome", "papel", "precisaTrocarSenha"]);
   expect(await page.evaluate(() => Object.values(localStorage).some(valor =>
     typeof valor === "string" && /eyJ[\w-]+\.[\w-]+\.[\w-]+/.test(valor)))).toBe(false);
   const posicao = () => page.locator("header .container-app").evaluate(el => el.getBoundingClientRect().left);
@@ -109,7 +109,7 @@ test("acesso privado, origem, sessão e saída", async ({ page, context }) => {
   await confirmacao.getByRole("button", { name: "Sair" }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect(await lerCookie()).toBeUndefined();
-  expect((await page.request.get("/api/auth/user")).status()).toBe(401);
+  expect((await page.request.get("/api/auth/me")).status()).toBe(401);
 
   await context.addCookies([{ name: "eth_session", value: "invalido", url: origem, httpOnly: true }]);
   const logout = await page.request.post("/api/auth/logout", { headers: { Origin: origem } });

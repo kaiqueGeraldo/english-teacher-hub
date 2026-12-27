@@ -3,10 +3,12 @@
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { entrar, mensagem } from "@/services/api";
+import { inicio } from "@/lib/sessao";
 
-export function Login() {
+export function Login({ motivo }: { motivo?: string }) {
   const [visivel, mostrar] = useState(false);
-  const [erro, informar] = useState("");
+  const [erro, informar] = useState(motivo === "senha" ? "Senha atual incorreta. Entre novamente."
+    : motivo === "sessao" ? "Sua sessão expirou ou o acesso foi revogado. Entre novamente." : "");
   const [ocupado, ocupar] = useState(false);
   async function enviar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -14,17 +16,17 @@ export function Login() {
     informar("");
     ocupar(true);
     try {
-      await entrar(String(dados.get("email")).trim(), String(dados.get("senha")));
-      window.location.replace("/dashboard");
+      const conta = await entrar(String(dados.get("email")).trim(), String(dados.get("senha")));
+      window.location.replace(inicio(conta));
     } catch (e) {
       informar(mensagem(e));
       ocupar(false);
     }
   }
   return <form className="acesso" onSubmit={enviar}>
-    <p className="sobretitulo">Área do professor</p>
+    <p className="sobretitulo">Teacher Hub</p>
     <h1>Boas-vindas!</h1>
-    <p className="muted mb-8">Entre para acessar sua agenda e seus alunos.</p>
+    <p className="muted mb-8">Gestão de aulas particulares de idiomas.</p>
     <label>E-mail<input name="email" type="email" autoComplete="username" required placeholder="professor@exemplo.com" /></label>
     <label htmlFor="senha">Senha</label>
     <div className="relative">

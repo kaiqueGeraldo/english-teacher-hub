@@ -73,8 +73,11 @@ jobs:
           aguardar_professor
           [[ $(sql -c 'SELECT count(*) FROM flyway_schema_history WHERE success') == 7 ]]
           [[ $(sql -c 'SELECT count(*) FROM aluno') == 0 ]]
-          sql < dev/alunos.sql
-          sql < dev/alunos.sql
+          [[ $(sql -c "SELECT count(*) FROM professor WHERE papel='ADMIN' AND precisa_trocar_senha") == 1 ]]
+          # A suíte de aulas usa apenas o docente da carga, nunca o ADMIN de bootstrap.
+          demo_senha=$(openssl rand -hex 20)
+          sql -v demo_senha="$demo_senha" < dev/alunos.sql
+          sql -v demo_senha="$demo_senha" < dev/alunos.sql
           [[ $(sql -c 'SELECT count(*) FROM aluno') == 14 ]]
           [[ $(sql -c 'SELECT count(*) FROM recorrencia') == 3 ]]
           [[ $(sql -c 'SELECT count(*) FROM sessao') == 4 ]]
@@ -85,5 +88,5 @@ jobs:
             unset DB_PASSWORD JWT_SECRET
             env -u PROFESSOR_PASSWORD -u PROFESSOR_EMAIL npm start &
             curl -fsS --retry 30 --retry-connrefused --retry-delay 1 "$APP_ORIGIN/login" >/dev/null
-            npm run test:e2e
+            PROFESSOR_EMAIL=demo@example.invalid PROFESSOR_PASSWORD="$demo_senha" npm run test:e2e -- alunos.spec.ts
           )

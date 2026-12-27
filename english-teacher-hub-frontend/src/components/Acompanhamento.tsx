@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CampoTexto } from "./CampoTexto";
 import { brasileira } from "@/lib/datas";
-import { categorias, type Aula, type Detalhe, type Plano } from "@/types/agenda";
+import { categorias, rotulos, type Aula, type Detalhe, type Plano } from "@/types/agenda";
 
 function linkMaterial(parte: string) {
   if (!/^https?:\/\//i.test(parte) || /[\p{Cc}<>"\\]|%0[ad]/iu.test(parte)) return false;
@@ -58,7 +58,7 @@ export function Acompanhamento({ aula, modo }: { aula: Detalhe; modo: string }) 
         <fieldset><legend>Categorias de dificuldade</legend>
           <div className="acoes mt-2">{categorias.map(c => <button key={c} type="button"
             className="chip" aria-pressed={ativas.includes(c)}
-            onClick={() => definir(ativas.includes(c) ? ativas.filter(v => v !== c) : [...ativas, c])}>{c}</button>)}</div>
+            onClick={() => definir(ativas.includes(c) ? ativas.filter(v => v !== c) : [...ativas, c])}>{rotulos[c]}</button>)}</div>
           {ativas.map(c => <input key={c} type="hidden" name="categorias" value={c} />)}
         </fieldset>
       </div>

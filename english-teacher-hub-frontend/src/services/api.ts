@@ -1,4 +1,5 @@
-import type { Aluno, EdicaoAluno, Filtros, Pagina, Professor } from "@/types/aluno";
+import type { Aluno, EdicaoAluno, Filtros, Pagina } from "@/types/aluno";
+import { loginExpirado, type Identidade } from "@/lib/sessao";
 
 export class ErroApi extends Error {
   constructor(public codigo: string, mensagem: string, public campos?: Record<string, string>,
@@ -16,16 +17,23 @@ export async function api<T>(path: string, method = "GET", data?: unknown, signa
     method, signal, cache: "no-store",
     ...(data ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) } : {}),
   });
-  if (res.status === 401 && path !== "auth/login") window.location.replace("/login");
   if (!res.ok) {
-    const erro = await res.json();
+    const erro = await res.json().catch(() => ({}));
+    if (res.status === 401 && path !== "auth/login") {
+      window.location.replace(path === "auth/alterar-senha" && erro.codigo === "CREDENCIAIS_INVALIDAS"
+        ? "/login?motivo=senha" : loginExpirado);
+    } else if (res.status === 403 && erro.codigo === "TROCA_SENHA_OBRIGATORIA") {
+      window.location.replace("/alterar-senha");
+    }
     throw new ErroApi(erro.codigo, erro.mensagem, erro.campos, erro.conflitos, res.status);
   }
   return res.status === 204 ? undefined as T : res.json();
 }
 
 export const entrar = (email: string, senha: string) =>
-  api<Professor>("auth/login", "POST", { email, senha });
+  api<Identidade>("auth/login", "POST", { email, senha });
+export const alterarSenha = (senhaAtual: string, novaSenha: string) =>
+  api<void>("auth/alterar-senha", "POST", { senhaAtual, novaSenha });
 export const sair = () => api<void>("auth/logout", "POST");
 
 export function listar({ nome, status, page }: Filtros, signal: AbortSignal) {

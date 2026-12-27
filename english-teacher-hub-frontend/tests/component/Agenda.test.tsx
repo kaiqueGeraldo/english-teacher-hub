@@ -126,8 +126,8 @@ it.each(["AGENDADA", "REALIZADA"] as const)("registra ou corrige aula %s com mú
   if (status === "AGENDADA") await user.click(screen.getByText("Registrar aula"));
   else expect(screen.queryByText("Remarcar")).toBeNull();
   await user.type(await screen.findByLabelText("Resumo"), "Teste");
-  await user.click(screen.getByRole("button", { name: "Grammar" }));
-  await user.click(screen.getByRole("button", { name: "Speaking" }));
+  await user.click(screen.getByRole("button", { name: "Gramática" }));
+  await user.click(screen.getByRole("button", { name: "Conversação" }));
   await user.click(screen.getByText(status === "AGENDADA" ? "Concluir aula" : "Salvar correção"));
   expect(fetch.mock.calls[1][0]).toBe("/api/sessoes/r_teste/registro");
   expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({
@@ -282,9 +282,27 @@ it("mostra plano, reforços e pagina o histórico", async () => {
   expect(screen.getByText("Motivo · Viagem")).toBeTruthy();
 });
 
+it("não publica a sugestão ao abrir o início e orienta a recarregar em caso de conflito", async () => {
+  const user = userEvent.setup();
+  const enviar = vi.fn().mockResolvedValueOnce(Response.json({
+    hoje: data, revisao: 0, disponibilidadeConfigurada: false,
+  })).mockResolvedValueOnce(Response.json({
+    codigo: "VERSAO_DESATUALIZADA", mensagem: "Outra aba já configurou a grade.",
+  }, { status: 409 }));
+  vi.stubGlobal("fetch", enviar);
+  render(<Dashboard />);
+  const usar = await screen.findByRole("button", { name: "Usar grade sugerida" });
+  expect(enviar).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("Horários livres")).toBeNull();
+  await user.click(usar);
+  expect(enviar.mock.calls[1][0]).toBe("/api/grades");
+  expect(JSON.parse(enviar.mock.calls[1][1].body)).toMatchObject({ revisao: 0, faixas: grade.faixas });
+  expect(await screen.findByText("Recarregar agenda")).toBeTruthy();
+});
+
 it("abre o perfil e a aula pela lista de preparação do início", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
-    hoje: data, revisao: 1, aulasHoje: [], pendenciasRegistro: [], proximasSemPlanejamento: [aula],
+    hoje: data, revisao: 0, disponibilidadeConfigurada: true, aulasHoje: [], pendenciasRegistro: [], proximasSemPlanejamento: [aula],
     proximasAulas: [{ ...aula, nome: "Outro", temPlanejamento: true }],
     distribuicaoSemana: Array.from({ length: 7 }, (_, i) => ({ data: deslocar(data, i), totalAulas: 0 })),
     resumoSemana: { minutosSemanais: 90, semPlanoProximos7Dias: 1, totalAulas: 1, realizadas: 0, restantes: 1, aulasHoje: 0, pendenciasRegistro: 0, alunosAtivos: 1 },

@@ -1,6 +1,7 @@
 "use client";
 
 import { CircleArrowLeft, Mail, MessageCircle, Trash2 } from "lucide-react";
+import { rotulos } from "@/types/agenda";
 import { LinhaFixa } from "@/components/HorariosFixos";
 import { useToast } from "@/components/Toast";
 import Link from "next/link";
@@ -22,8 +23,8 @@ const filtros = [
   ["CANCELADA", "Canceladas"], ["REMARCADA", "Remarcadas"],
 ] as const;
 
-function Categorias({ itens }: { itens: string[] }) {
-  return <div className="acoes">{itens.map(c => <span key={c} className={"chip " + c}>{c}</span>)}</div>;
+function Categorias({ itens }: { itens: (keyof typeof rotulos)[] }) {
+  return <div className="acoes">{itens.map(c => <span key={c} className={"chip " + c}>{rotulos[c]}</span>)}</div>;
 }
 
 function AbrirAula({ aula, texto }: { aula: Detalhe; texto: string }) {

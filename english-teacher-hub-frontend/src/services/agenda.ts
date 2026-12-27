@@ -4,7 +4,7 @@ import type { Aula } from "@/types/agenda";
 import type { Pagina } from "@/types/aluno";
 
 export type DashboardDados = {
-  hoje: string; revisao: number;
+  hoje: string; revisao: number; disponibilidadeConfigurada: boolean;
   resumoSemana: { totalAulas: number; realizadas: number; restantes: number; aulasHoje: number;
     pendenciasRegistro: number; alunosAtivos: number; minutosSemanais: number; semPlanoProximos7Dias: number };
   distribuicaoSemana: { data: string; totalAulas: number; realizadas: number; agendadas: number }[];

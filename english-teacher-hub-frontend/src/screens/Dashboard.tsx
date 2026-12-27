@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, NotebookPen, ClipboardList, Users, ArrowRight, Plus } from "lucide-react";
+import { PrimeiraGrade } from "@/components/PrimeiraGrade";
 import { CopiarLivres } from "@/components/CopiarLivres";
 import { brasileira, dias, diaISO, domingo } from "@/lib/datas";
 import { dashboard, type DashboardDados } from "@/services/agenda";
@@ -42,6 +43,7 @@ export function Dashboard() {
   if (erro) return <p role="alert">{erro} <button className="neutro" onClick={() => location.reload()}>Recarregar</button></p>;
   if (!dados) return <p role="status">Carregando resumo…</p>;
   const { hoje, resumoSemana: r, aulasHoje, pendenciasRegistro, proximasSemPlanejamento } = dados;
+  if (dados.disponibilidadeConfigurada === false) return <PrimeiraGrade hoje={hoje} revisao={dados.revisao} />;
   const preparar = aba ?? (!r.pendenciasRegistro && r.semPlanoProximos7Dias > 0);
   const itens = preparar ? proximasSemPlanejamento : pendenciasRegistro;
   const minutos = r.minutosSemanais % 60;

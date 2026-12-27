@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { origemConfigurada } from "@/lib/origem";
 import { backend, cookieSessao } from "@/lib/backend";
+import { identidade } from "@/lib/sessao";
 
 type Contexto = { params: Promise<{ path: string[] }> };
 const headers = { "Cache-Control": "private, no-store" };
@@ -11,6 +12,11 @@ const agenda: Record<string, RegExp> = {
   POST: new RegExp(`^(?:grades|recorrencias|recorrencias/lote|recorrencias/${uuid}/(?:alteracoes|encerramento)|sessoes|sessoes/${ref}/(?:cancelamento|remarcacao))$`),
   DELETE: new RegExp(`^(?:grades/${uuid}|alunos/${uuid}/evolucoes-nivel/${uuid})$`),
   PUT: new RegExp(`^(?:grades/${uuid}|sessoes/${ref}/(?:planejamento|registro))$`),
+};
+const contas: Record<string, RegExp> = {
+  GET: /^(auth\/me|admin\/usuarios)$/,
+  POST: new RegExp(`^(auth/alterar-senha|admin/usuarios|admin/usuarios/${uuid}/redefinir-senha)$`),
+  PATCH: new RegExp(`^admin/usuarios/${uuid}/status$`),
 };
 const aluno = /^alunos\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
@@ -39,32 +45,35 @@ async function encaminhar(req: NextRequest, ctx: Contexto) {
     if (token) await backend(rota, token, method).catch(() => undefined);
     return sessao(new NextResponse(null, { status: 204, headers }), "");
   }
-  const permitida = login || (rota === "auth/user" && method === "GET")
+  const permitida = login || contas[method]?.test(rota)
     || agenda[method]?.test(rota)
     || (rota === "alunos" && ["GET", "POST"].includes(method))
     || (aluno.test(rota) && ["GET", "PUT", "DELETE"].includes(method));
   if (!permitida) return erro(404, "ROTA_INVALIDA", "Rota não encontrada.");
   if (!login && !token) return erro(401, "SEM_SESSAO", "Entre para continuar.");
   try {
-    const body = ["POST", "PUT"].includes(method) ? await req.text() : undefined;
+    const body = ["POST", "PUT", "PATCH"].includes(method) ? await req.text() : undefined;
     const res = await backend(rota + req.nextUrl.search, login ? undefined : token, method, body);
     const { status } = res;
     if (status === 204) return new NextResponse(null, { status, headers });
-    const dados = await res.json();
+    const dados = await res.json().catch(() => {
+      if (status === 401) return { codigo: "SEM_SESSAO", mensagem: "Entre novamente." };
+      throw new Error();
+    });
     if (!res.ok) {
       const { codigo, mensagem, campos, conflitos } = dados;
-      return NextResponse.json({ codigo, mensagem, campos, conflitos }, { status, headers });
+      const resposta = NextResponse.json({ codigo, mensagem, campos, conflitos }, { status, headers });
+      return status === 401 && !login ? sessao(resposta, "") : resposta;
     }
     if (login) {
       const { professor, token } = dados;
       if (typeof token !== "string" || !token || !professor) throw new Error();
-      const { id, email } = professor;
-      return sessao(NextResponse.json({ id, email }, { headers }), token);
+      return sessao(NextResponse.json(identidade(professor), { headers }), token);
     }
-    return NextResponse.json(dados, { status, headers });
+    return NextResponse.json(rota === "auth/me" ? identidade(dados) : dados, { status, headers });
   } catch {
     return erro(502, "INDISPONIVEL", "Serviço indisponível. Tente novamente.");
   }
 }
 
-export { encaminhar as GET, encaminhar as POST, encaminhar as PUT, encaminhar as DELETE };
+export { encaminhar as GET, encaminhar as POST, encaminhar as PUT, encaminhar as PATCH, encaminhar as DELETE };

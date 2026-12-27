@@ -25,6 +25,10 @@ export type Operacao =
   | { tipo: "aula"; aula: Aula; modo?: "planejar" | "registrar" }
   | { tipo: "regra"; regra: Regra };
 export const categorias = ["Speaking", "Listening", "Grammar", "Vocabulary", "Pronunciation"] as const;
+export const rotulos: Record<typeof categorias[number], string> = {
+  Speaking: "Conversação", Listening: "Compreensão auditiva", Grammar: "Gramática",
+  Vocabulary: "Vocabulário", Pronunciation: "Pronúncia",
+};
 export type Plano = { tema: string; materiais: string | null; tarefa: string | null };
 export type Registro = { resumo: string; avancos: string | null; dificuldades: string | null;
   categorias: (typeof categorias)[number][] };

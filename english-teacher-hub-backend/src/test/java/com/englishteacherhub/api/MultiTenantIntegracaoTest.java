@@ -1,6 +1,7 @@
 package com.englishteacherhub.api;
 
 import java.time.*;
+import com.englishteacherhub.api.service.professor.Provisionamento;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
@@ -24,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "hub.jwt-secret=segredo-ficticio-apenas-para-testes-locais"
 })
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MultiTenantIntegracaoTest {
     static final PostgreSQLContainer BANCO = new PostgreSQLContainer("postgres:17-alpine");
 
@@ -38,6 +40,7 @@ class MultiTenantIntegracaoTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
+    @Autowired Provisionamento provisionamento;
 
     final LocalDate domingo = LocalDate.now(ZoneId.of("America/Sao_Paulo"))
             .with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.SUNDAY));
@@ -62,8 +65,46 @@ class MultiTenantIntegracaoTest {
         return resposta.get("token").asString();
     }
 
-    @BeforeEach void entrar() throws Exception {
+    @BeforeAll void primeiroAcesso() throws Exception {
         admin = login("admin@example.test", "valor-ficticio-para-testes");
+        assertTrue(chamar(admin, get("/auth/me"), 200).get("precisaTrocarSenha").asBoolean());
+        assertEquals("TROCA_SENHA_OBRIGATORIA", chamar(admin, get("/admin/usuarios"), 403).get("codigo").asString());
+        chamar(admin, post("/admin/usuarios"), 403);
+        chamar(admin, post("/auth/alterar-senha"), 204, "senhaAtual", "valor-ficticio-para-testes",
+                "novaSenha", "nova-senha-de-teste");
+    }
+
+    @Test void reinicioPreservaContasExistentes() throws Exception {
+        var pendente = novo("pendente@example.test");
+        var liberado = professor();
+        var consulta = "select id, senha_hash, ativo, papel, precisa_trocar_senha, atualizado_em from professor order by id";
+        var antes = jdbc.queryForList(consulta);
+        provisionamento.run(null);
+        assertTrue(antes.equals(jdbc.queryForList(consulta)));
+        chamar(null, post("/auth/login"), 401, "email", "admin@example.test", "senha", "valor-ficticio-para-testes");
+        chamar(login("admin@example.test", "nova-senha-de-teste"), get("/admin/usuarios"), 200);
+        chamar(pendente, get("/grades"), 403);
+        chamar(liberado, get("/grades"), 200);
+    }
+
+    @Test void primeiraGradeExigeConfirmacaoEPermaneceIsolada() throws Exception {
+        var a = semGrade();
+        var b = semGrade();
+        assertFalse(chamar(a, get("/dashboard"), 200).get("disponibilidadeConfigurada").asBoolean());
+        assertTrue(chamar(a, get("/agenda/semana?inicio=" + domingo), 200).get("grade").isNull());
+        assertTrue(chamar(a, get("/agenda/livres?inicio=" + domingo), 200).get("dias").isEmpty());
+        avulsa(a, aluno(a), 0, 409);
+        configurar(a, 201);
+        configurar(a, 409);
+        assertTrue(chamar(a, get("/dashboard"), 200).get("disponibilidadeConfigurada").asBoolean());
+        var inicial = chamar(a, get("/grades"), 200);
+        assertEquals(1, inicial.get("revisao").asInt());
+        assertEquals(1, inicial.get("itens").size());
+        assertEquals("2019-12-29", inicial.get("itens").get(0).get("vigenteDesde").asString());
+        assertTrue(chamar(b, get("/grades"), 200).get("itens").isEmpty());
+        chamar(b, post("/grades"), 201, "revisao", 0, "inicio", "08:00", "fim", "18:00",
+                "faixas", List.of(Map.of("diaSemana", 1, "inicio", "08:00", "fim", "09:00", "tipo", "LIVRE")));
+        assertEquals(inicial, chamar(a, get("/grades"), 200));
     }
 
     String novo(String email) throws Exception {
@@ -134,8 +175,7 @@ class MultiTenantIntegracaoTest {
         chamar(token, get("/admin/usuarios"), 403);
         var grades = chamar(token, get("/grades"), 200);
         assertEquals(0, grades.get("revisao").asLong());
-        assertEquals("2020-01-01", grades.get("itens").get(0).get("vigenteDesde").asString());
-        assertEquals(15, grades.get("itens").get(0).get("faixas").size());
+        assertTrue(grades.get("itens").isEmpty());
         aluno(token);
         var lista = chamar(admin, get("/admin/usuarios?papel=PROFESSOR&ativo=true&busca=CICLO"), 200);
         assertEquals(1, lista.size());
@@ -160,14 +200,25 @@ class MultiTenantIntegracaoTest {
                 "email", "aluno@example.test", "cor", "#abcdef", "status", "ATIVO").get("id").asString();
     }
 
+    void configurar(String token, int esperado) throws Exception {
+        chamar(token, post("/grades"), esperado, "revisao", 0, "inicio", "07:00", "fim", "21:00",
+                "faixas", List.of(Map.of("diaSemana", 1, "inicio", "07:00", "fim", "11:00", "tipo", "LIVRE")));
+    }
+
     String professor() throws Exception {
+        var token = semGrade();
+        configurar(token, 201);
+        return token;
+    }
+
+    String semGrade() throws Exception {
         var token = novo(UUID.randomUUID() + "@example.test");
         trocar(token);
         return token;
     }
 
     String fixo(String token, String aluno, int esperado) throws Exception {
-        var resposta = chamar(token, post("/recorrencias"), esperado, "alunoId", aluno, "revisao", 0,
+        var resposta = chamar(token, post("/recorrencias"), esperado, "alunoId", aluno, "revisao", 1,
                 "diaSemana", 1, "desde", segunda, "inicio", "08:00", "fim", "09:00");
         return esperado == 201 ? resposta.get("recorrencia").get("id").asString() : null;
     }
@@ -187,9 +238,9 @@ class MultiTenantIntegracaoTest {
                 barreira.await(10, TimeUnit.SECONDS);
                 fixo(token, aluno, 201);
                 barreira.await(10, TimeUnit.SECONDS);
-                avulsa(token, aluno, 1, 201);
-                avulsa(token, aluno, 2, 409);
-                var erro = chamar(token, post("/sessoes"), 409, "alunoId", aluno, "revisao", 2,
+                avulsa(token, aluno, 2, 201);
+                avulsa(token, aluno, 3, 409);
+                var erro = chamar(token, post("/sessoes"), 409, "alunoId", aluno, "revisao", 3,
                         "data", segunda, "inicio", "08:30", "fim", "09:00");
                 return erro.get("codigo").asString();
             })).toList();
@@ -208,33 +259,33 @@ class MultiTenantIntegracaoTest {
         chamar(a, put(caminho), 200, dados);
         var marco = chamar(a, get(caminho + "/perfil"), 200).get("evolucoesNivel").get(0).get("id").asString();
         var regra = fixo(a, aluno, 201);
-        var ref = avulsa(a, aluno, 1, 201);
-        chamar(a, put("/sessoes/" + ref + "/planejamento"), 200, "revisao", 2, "tema", "Teste");
-        var passada = chamar(a, post("/sessoes"), 201, "alunoId", aluno, "revisao", 3,
+        var ref = avulsa(a, aluno, 2, 201);
+        chamar(a, put("/sessoes/" + ref + "/planejamento"), 200, "revisao", 3, "tema", "Teste");
+        var passada = chamar(a, post("/sessoes"), 201, "alunoId", aluno, "revisao", 4,
                 "data", segunda.minusWeeks(2), "inicio", "09:00", "fim", "10:00").get("sessao").get("ref").asString();
-        chamar(a, put("/sessoes/" + passada + "/registro"), 200, "revisao", 4, "resumo", "Teste");
+        chamar(a, put("/sessoes/" + passada + "/registro"), 200, "revisao", 5, "resumo", "Teste");
 
         for (var sufixo : List.of("", "/perfil", "/historico", "/impacto-inativacao"))
             chamar(b, get(caminho + sufixo), 404);
         chamar(b, put(caminho), 404, dados);
         chamar(b, delete(caminho + "?versao=1"), 404);
         chamar(b, delete(caminho + "/evolucoes-nivel/" + marco), 404);
-        chamar(b, put(grade), 404, "revisao", 0, "inicio", "07:00", "fim", "21:00", "faixas", List.of());
-        chamar(b, delete(grade + "?revisao=5"), 404);
+        chamar(b, put(grade), 404, "revisao", 1, "inicio", "07:00", "fim", "21:00", "faixas", List.of());
+        chamar(b, delete(grade + "?revisao=6"), 404);
         chamar(b, get("/recorrencias?alunoId=" + aluno), 404);
         chamar(b, get("/recorrencias?futuras=true&alunoId=" + aluno), 404);
         fixo(b, aluno, 404);
-        avulsa(b, aluno, 0, 404);
-        chamar(b, post("/recorrencias/" + regra + "/encerramento"), 404, "revisao", 0, "efetivaEm", segunda.plusWeeks(1));
-        chamar(b, post("/recorrencias/" + regra + "/alteracoes"), 404, "revisao", 0, "efetivaEm", segunda.plusWeeks(1),
+        avulsa(b, aluno, 1, 404);
+        chamar(b, post("/recorrencias/" + regra + "/encerramento"), 404, "revisao", 1, "efetivaEm", segunda.plusWeeks(1));
+        chamar(b, post("/recorrencias/" + regra + "/alteracoes"), 404, "revisao", 1, "efetivaEm", segunda.plusWeeks(1),
                 "diaSemana", 1, "inicio", "10:00", "fim", "11:00");
         for (var referencia : List.of(ref, passada, "r_" + regra + "_" + segunda)) {
             var rota = "/sessoes/" + referencia;
             chamar(b, get(rota), 404);
-            chamar(b, post(rota + "/cancelamento"), 404, "revisao", 0);
-            chamar(b, post(rota + "/remarcacao"), 404, "revisao", 5, "data", segunda, "inicio", "10:00", "fim", "11:00");
-            chamar(b, put(rota + "/planejamento"), 404, "revisao", 0, "tema", "Teste");
-            chamar(b, put(rota + "/registro"), 404, "revisao", 0, "resumo", "Teste");
+            chamar(b, post(rota + "/cancelamento"), 404, "revisao", 1);
+            chamar(b, post(rota + "/remarcacao"), 404, "revisao", 6, "data", segunda, "inicio", "10:00", "fim", "11:00");
+            chamar(b, put(rota + "/planejamento"), 404, "revisao", 1, "tema", "Teste");
+            chamar(b, put(rota + "/registro"), 404, "revisao", 1, "resumo", "Teste");
         }
         var idB = UUID.fromString(chamar(b, get("/auth/me"), 200).get("id").asString());
         assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () ->
@@ -249,12 +300,12 @@ class MultiTenantIntegracaoTest {
         assertEquals(0, chamar(b, get("/alunos"), 200).get("total").asInt());
         assertEquals(0, chamar(b, get("/recorrencias"), 200).get("itens").size());
         var livres = chamar(b, get("/agenda/livres?inicio=" + domingo), 200);
-        assertEquals(0, livres.get("revisao").asLong());
+        assertEquals(1, livres.get("revisao").asLong());
         var vaga = livres.get("dias").get(0).get("faixas").get(0);
         assertEquals("07:00", vaga.get("inicio").asString());
         assertEquals("11:00", vaga.get("fim").asString());
         assertFalse(livres.toString().contains(aluno));
         assertFalse(chamar(b, get("/agenda/semana?inicio=" + domingo), 200).toString().contains(aluno));
-        assertEquals(5, chamar(a, get("/grades"), 200).get("revisao").asLong());
+        assertEquals(6, chamar(a, get("/grades"), 200).get("revisao").asLong());
     }
 }

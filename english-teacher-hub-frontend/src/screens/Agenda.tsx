@@ -8,7 +8,7 @@ import { SeletorSemana } from "@/components/SeletorSemana";
 import { CopiarLivres } from "@/components/CopiarLivres";
 import { EditorAgenda } from "@/components/EditorAgenda";
 import { QuadroSemana } from "@/components/Semana";
-import { proposta } from "@/components/Disponibilidade";
+import { PrimeiraGrade } from "@/components/PrimeiraGrade";
 import { useAgenda } from "@/hooks/useAgenda";
 import { domingo, hojeSP, umaHora } from "@/lib/datas";
 import type { Operacao } from "@/types/agenda";
@@ -25,6 +25,7 @@ export function Agenda({ dataInicial, referencia, nova, modo }: {
   if (!painel) return falha || <p role="status">Carregando agenda…</p>;
   const { semana, grades } = painel;
   const { hoje, inicio, grade } = semana;
+  if (!grades.length) return <PrimeiraGrade hoje={hoje} revisao={semana.revisao} />;
   const vigente = grades.filter(g => g.vigenteDesde <= hoje).at(-1);
   const criar: Operacao = { tipo: "nova", fixa: false, data: hoje,
     horario: umaHora(vigente?.inicio ?? "07:00") };
@@ -60,23 +61,16 @@ export function Agenda({ dataInicial, referencia, nova, modo }: {
     {falha}
     {toast}
     {atalho && atalho !== "nova" && !selecionada && <p role="alert">A aula não está mais disponível nesta semana.</p>}
-    {!grades.length ? <div className="lista vazio">
-      <h2>Configure sua primeira semana</h2>
-      <p>Segunda a sexta, das 07:00 às 21:00, com intervalo das 11:00 às 12:30.<br />
-        Sábado e domingo começam bloqueados. Ajuste a proposta antes de salvar.</p>
-      <button className="primario" onClick={() => abrir({ tipo: "grade", grade: proposta(atual) })}>Configurar grade</button>
-    </div> : <>
-      <div className="acoes justify-between">
-        <SeletorSemana inicio={inicio} hoje={hoje} navegar={navegar} />
-        <div className="legenda acoes" aria-label="Legenda">
-          <span className="LIVRE">Livre</span><span className="INTERVALO">Intervalo</span>
-          <span className="BLOQUEADO">Bloqueado</span><span className="concluida">✓ Concluída</span>
-        </div>
+    <div className="acoes justify-between">
+      <SeletorSemana inicio={inicio} hoje={hoje} navegar={navegar} />
+      <div className="legenda acoes" aria-label="Legenda">
+        <span className="LIVRE">Livre</span><span className="INTERVALO">Intervalo</span>
+        <span className="BLOQUEADO">Bloqueado</span><span className="concluida">✓ Concluída</span>
       </div>
-      {lendo && <p className="sr-only" role="status">Atualizando semana…</p>}
-      {!grade && <p>Nenhuma grade vigente nesta semana.</p>}
-      <QuadroSemana semana={semana} abrir={abrir} />
-    </>}
+    </div>
+    {lendo && <p className="sr-only" role="status">Atualizando semana…</p>}
+    {!grade && <p>Nenhuma grade vigente nesta semana.</p>}
+    <QuadroSemana semana={semana} abrir={abrir} />
     {editor && <EditorAgenda painel={painel} op={editor} fechar={fechar} atualizar={() => atualizar(inicio)} />}
   </section>;
 }

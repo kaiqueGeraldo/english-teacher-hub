@@ -31,8 +31,8 @@ public interface ProfessorRepository extends JpaRepository<Professor, UUID> {
 
     @Modifying
     @Query(value = """
-            insert into professor (nome, email, senha_hash, papel)
-            values ('Administrador', ?1, ?2, 'ADMIN') on conflict do nothing
+            insert into professor (nome, email, senha_hash, papel, precisa_trocar_senha)
+            values ('Administrador', ?1, ?2, 'ADMIN', true) on conflict do nothing
             """, nativeQuery = true)
     void provisionar(String email, String hash);
 }

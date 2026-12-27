@@ -44,18 +44,6 @@ public class UsuarioService {
     // Somente no provisionamento. O identificador é gerado na transação, nunca recebido do cliente.
     private void criarAgenda(UUID id) {
         jdbc.update("insert into agenda (professor_id) values (?)", id);
-        jdbc.update("""
-                with base as (
-                    insert into grade (id, professor_id, vigente_desde, inicio, fim)
-                    values (gen_random_uuid(), ?, date '2020-01-01', '07:00', '21:00') returning id
-                )
-                insert into faixa (id, grade_id, dia_semana, inicio, fim, tipo)
-                select gen_random_uuid(), base.id, dia, inicio, fim, tipo
-                from base cross join generate_series(1,5) dias(dia)
-                cross join (values (time '07:00', time '11:00', 'LIVRE'),
-                                   (time '11:00', time '12:30', 'INTERVALO'),
-                                   (time '12:30', time '21:00', 'LIVRE')) trechos(inicio, fim, tipo)
-                """, id);
     }
 
     public void status(UUID id, boolean ativo) {

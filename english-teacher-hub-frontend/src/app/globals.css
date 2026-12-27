@@ -326,3 +326,32 @@ dialog::backdrop { background: rgb(15 23 42 / 45%) }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, dialog::backdrop { animation: none !important; transition: none !important }
 }
+
+.barra, .identificacao { display: flex; align-items: center; gap: 12px }
+.barra { flex-wrap: wrap; padding-block: 10px }
+.identificacao { min-width: 0; margin-left: auto; max-width: 190px; font-weight: 600 }
+.resumo-contas, .filtros-contas, .linha-conta { display: grid; gap: 12px; align-items: center }
+.resumo-contas { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch }
+.resumo-contas .lista { display: flex; flex-direction: column; justify-content: space-between; padding: 16px; color: var(--muted) }
+.resumo-contas strong { color: var(--ink); font-size: 26px }
+.filtros-contas { grid-template-columns: 2fr 1fr 1fr; padding: 20px }
+.linha-conta { grid-template-columns: minmax(0, 1fr) 120px 140px auto; padding: 18px 20px; border-top: 1px solid var(--line); overflow-wrap: anywhere }
+@media (max-width: 960px) {
+  .identificacao { order: 2; margin: 0; max-width: 100%; width: 100% }
+  .barra .marca { margin-right: auto }
+  .barra nav { order: 3; width: 100% }
+  .barra nav a { flex: 1 }
+  .linha-conta { grid-template-columns: 1fr 1fr }
+  .linha-conta > :first-child, .linha-conta > :last-child { grid-column: 1 / -1 }
+}
+@media (max-width: 600px) {
+  .barra button { padding-inline: 6px }
+  .barra > div:last-child { margin-left: 0 }
+  .barra .marca span { display: none }
+  .resumo-contas { gap: 6px; grid-template-columns: 1fr 1.45fr 1fr }
+  .resumo-contas .lista { padding: 10px; font-size: 13px }
+  .filtros-contas { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); padding: 12px }
+  .filtros-contas label:first-child { grid-column: 1 / -1 }
+  .linha-conta { padding: 16px }
+  .linha-conta button { padding-inline: 10px }
+}

@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { beforeEach, expect, it, vi } from "vitest";
-import { DELETE, GET, POST, PUT } from "@/app/api/[...path]/route";
+import { DELETE, GET, PATCH, POST, PUT } from "@/app/api/[...path]/route";
 
 const origin = "http://localhost:3000";
+const professor = { id: "00000000-0000-4000-a000-000000000001", nome: "Teste", email: "a@example.invalid", papel: "PROFESSOR", precisaTrocarSenha: true };
 const ctx = (rota: string) => ({ params: Promise.resolve({ path: rota.split("/") }) });
 
 beforeEach(() => {
@@ -27,6 +28,8 @@ it("recusa mutações autenticadas sem origem válida, inclusive logout", async 
   vi.stubGlobal("fetch", enviar);
   const id = "00000000-0000-4000-a000-000000000001";
   for (const [method, rota, executar] of [
+    ["POST", "auth/alterar-senha", POST], ["POST", "admin/usuarios", POST],
+    ["PATCH", `admin/usuarios/${id}/status`, PATCH], ["POST", `admin/usuarios/${id}/redefinir-senha`, POST],
     ["POST", "auth/logout", POST], ["POST", "recorrencias/lote", POST],
     ["PUT", "alunos/" + id, PUT], ["DELETE", "grades/" + id, DELETE],
   ] as const) {
@@ -53,7 +56,6 @@ it("encerra a sessão local mesmo sem URL configurada para o Spring", async () =
 
 it("limita o JWT ao cookie privado de 24h em produção", async () => {
   vi.stubEnv("NODE_ENV", "production");
-  const professor = { id: 1, email: "professor@example.invalid" };
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ token: "teste", professor })));
   const req = new NextRequest(origin + "/api/auth/login", { method: "POST", headers: { origin } });
   const res = await POST(req, ctx("auth/login"));
@@ -61,6 +63,27 @@ it("limita o JWT ao cookie privado de 24h em produção", async () => {
   expect(res.cookies.get("eth_session")).toMatchObject({
     value: "teste", maxAge: 86400, httpOnly: true, sameSite: "lax", secure: true, path: "/",
   });
+});
+
+it("filtra /me e limpa o cookie em 401 autenticado", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ ...professor, token: "privado" }))
+    .mockResolvedValueOnce(new Response(null, { status: 401 })));
+  const req = new NextRequest(origin + "/api/auth/me", { headers: { cookie: "eth_session=teste" } });
+  expect(await (await GET(req, ctx("auth/me"))).json()).toEqual(professor);
+  const res = await GET(req, ctx("auth/me"));
+  expect(res.status).toBe(401);
+  expect(res.cookies.get("eth_session")?.maxAge).toBe(0);
+});
+
+it("encaminha PATCH de status com corpo e UUID", async () => {
+  const rota = `admin/usuarios/${professor.id}/status`;
+  const enviar = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", enviar);
+  const body = JSON.stringify({ ativo: false });
+  const req = new NextRequest(origin + "/api/" + rota, { method: "PATCH", headers: { origin, cookie: "eth_session=teste" }, body });
+  expect((await PATCH(req, ctx("admin/usuarios/abc/status"))).status).toBe(404);
+  expect((await PATCH(req, ctx(rota))).status).toBe(204);
+  expect(enviar).toHaveBeenCalledWith("http://localhost:8080/" + rota, expect.objectContaining({ body, method: "PATCH" }));
 });
 
 it("usa somente o cookie para montar Authorization", async () => {
@@ -139,7 +162,7 @@ it.each(["https://hub.vercel.app", "https://aulas.example.org"])("aceita apenas 
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("APP_ORIGIN", publica + "/");
   vi.stubEnv("API_BASE_URL", "https://api.example.org/");
-  const enviar = vi.fn().mockResolvedValue(Response.json({ token: "teste", professor: { id: 1 } }));
+  const enviar = vi.fn().mockResolvedValue(Response.json({ token: "teste", professor }));
   vi.stubGlobal("fetch", enviar);
   const login = (origin: string) => POST(new NextRequest("http://interno/api/auth/login", {
     method: "POST", headers: { origin, "x-forwarded-host": "outro.vercel.app", "x-forwarded-proto": "http" },

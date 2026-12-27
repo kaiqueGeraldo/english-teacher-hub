@@ -201,9 +201,10 @@ class FatiaUmMvcTest {
         mvc.perform(get("/dashboard")).andExpect(status().isUnauthorized());
         mvc.perform(get(rota)).andExpect(status().isUnauthorized());
         var vazio = java.util.List.<Aula>of();
-        when(dashboard.consultar()).thenReturn(new DashboardService.Dashboard(java.time.LocalDate.of(2027, 1, 3), 7,
+        when(dashboard.consultar()).thenReturn(new DashboardService.Dashboard(java.time.LocalDate.of(2027, 1, 3), 7, true,
                 new DashboardService.Resumo(0, 0, 0, 0, 0, 2, 0, 0), vazio, vazio, vazio, java.util.List.of(), vazio));
         mvc.perform(get("/dashboard").header("Authorization", bearer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.disponibilidadeConfigurada").value(true))
                 .andExpect(jsonPath("$.resumoSemana.alunosAtivos").value(2)).andExpect(jsonPath("$.aulasHoje").isArray())
                 .andExpect(jsonPath("$.resumoSemana.minutosSemanais").value(0))
                 .andExpect(jsonPath("$.resumoSemana.semPlanoProximos7Dias").value(0))

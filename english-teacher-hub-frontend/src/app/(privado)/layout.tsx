@@ -1,32 +1,10 @@
-import { cookies } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import Link from "next/link";
-import { Navegacao } from "@/components/Navegacao";
-import { Marca } from "@/components/Marca";
-import { Sair } from "@/components/Sair";
-import { backend, cookieSessao } from "@/lib/backend";
-import type { Professor } from "@/types/aluno";
+import { AreaPrivada } from "@/components/AreaPrivada";
+import { identidade } from "@/lib/sessao";
 
 export default async function Privado({ children }: { children: React.ReactNode }) {
-  const token = (await cookies()).get(cookieSessao)?.value;
-  if (!token) redirect("/login");
-  const res = await backend("auth/user", token).catch(() => null);
-  if (res?.status === 401) redirect("/login");
-  if (!res?.ok) return <main className="container-app">
-    <p role="alert">Serviço indisponível. <Link href="/alunos">Tentar novamente</Link></p>
-    <Sair />
-  </main>;
-  const professor: Professor = await res.json();
-
-  return <>
-    <header>
-      <div className="container-app flex items-center gap-10">
-        <Marca />
-        <Navegacao />
-        <span className="ml-auto hidden md:block truncate muted">{professor.email}</span>
-        <Sair />
-      </div>
-    </header>
-    <main className="container-app">{children}</main>
-  </>;
+  const valor = (await headers()).get("x-hub-conta");
+  if (!valor) redirect("/login");
+  return <AreaPrivada conta={identidade(JSON.parse(decodeURIComponent(valor)))}>{children}</AreaPrivada>;
 }

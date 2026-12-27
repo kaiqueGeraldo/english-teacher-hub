@@ -137,6 +137,35 @@ Na execução local do responsável, os cinco testes de FatiaUmIntegracaoTest pa
 - JDK 21 isolado, Maven offline com package e as oito classes unitárias e MVC da auditoria. JAR gerado e 39/39 aprovados. Frontend aprovado em lint, typecheck, Vitest (58/58) e build. git diff --check sem erros.
 - Compilado o cenário integrado de remarcação e cancelamento futuros com plano, motivos, referências, filtros, paginação e contadores. Sem Docker ou Testcontainers por solicitação do responsável. A consulta atualizada em PostgreSQL e o fluxo integrado no navegador permanecem sem execução nesta rodada.
 
+## v2.0 • Rodada 2 • Frontend e BFF
+
+- Teacher Hub usa a identidade de /auth/me no proxy do Next e no cabeçalho. A troca obrigatória tem prioridade sobre o papel. O painel administrativo filtra localmente a lista agregada, com custo linear por busca e sem consultas individuais por professor. Mantidos os cinco códigos de dificuldade da V3 e a escala CEFR.
+- Node 24.18.0. Aprovados npm run lint, npm run typecheck, npm test (84/84 em nove arquivos), npm run build e git diff --check. Vitest cobre permissões, sessão, origem das mutações, troca de senha, filtros, confirmação de status, criação, redefinição e cópia de acesso.
+- Chrome via Playwright com Next em produção, 375 e 1366 px. Verificados redirecionamento anônimo de /admin/usuarios, /alterar-senha, /dashboard e /alunos/abc, título, largura e exibição de senha no login.
+- Sem Docker, alterações de backend, migrations ou dependências. Os fluxos autenticados foram testados em Vitest com respostas simuladas. Validação integrada com API e PostgreSQL reais e inspeção visual do painel autenticado em 375 px permanecem pendentes.
+
+## v2.0 • Rodada 3 • Validação autenticada
+
+- Next já atendia na porta 3000. Executado `./iniciar.ps1 -SomenteBackend` com API recompilada e PostgreSQL 17.11 no volume existente, Flyway V7. Ambos saudáveis ao final.
+- Playwright em Chrome, 1366×800 e 375×812 com toque. Passaram os dois cenários de `tests/e2e/contas.spec.ts` com BFF, API e banco reais. Cobertos os dois papéis, bloqueios de página e HTTP, senha temporária e voluntária, saída, login com nova senha, agenda, cadastro e contagem de aluno, redefinição durante sessão aberta, desativação, remoção do cookie e reativação. Conferida largura nas telas e nos modais. A escrita na área de transferência foi interceptada para preservar o conteúdo local.
+- O primeiro ensaio confirmou a rejeição de aluno sem contato. Após incluir e-mail fictício, 2/2 passaram. As seis contas de teste foram desativadas e dois alunos fictícios permanecem vinculados a contas inativas. O administrador original continua ativo. Lint, typecheck e git diff --check aprovados.
+- Para repetir apenas em ambiente local de testes, forneça ao processo Playwright as credenciais de ADMIN nas variáveis PROFESSOR_EMAIL e PROFESSOR_PASSWORD, defina HUB_E2E_CONTAS=1 e PLAYWRIGHT_CHANNEL=chrome e execute `npm run test:e2e -- contas.spec.ts`. Cada execução cria contas fictícias que permanecem inativas. Produção não acessada.
+
+## v2.0 • Primeiro acesso do ADMIN e isolamento de agendas
+
+- Apenas a inserção inicial do ADMIN exige troca de senha. Sem migration nova ou alteração de V1–V7. O teste de reexecução do provisionamento compara hashes, papéis, estados, pendências e datas de atualização das contas existentes.
+- JDK 21 na sessão, Maven offline verify e PostgreSQL 17 via Testcontainers. Passaram 79/79, incluindo acesso cruzado a alunos, evolução, histórico, grades, recorrências, sessões, planejamento, registro, dashboard, exportação de vagas e concorrência no mesmo horário.
+- Playwright com Chrome, Next de produção local, API real e bancos PostgreSQL 17 temporários. Passaram 2/2 cenários de bootstrap e personalização independente de grades em 1366×800 e 375×812. Para repetir, use um banco vazio por projeto, APP_ORIGIN=http://localhost:3317, PROFESSOR_EMAIL=bootstrap@example.invalid e o mesmo segredo temporário em PROFESSOR_PASSWORD na API e HUB_BOOTSTRAP_TESTE no Playwright. Execute bootstrap.spec.ts uma vez por projeto.
+- A carga de demonstração foi aplicada duas vezes em banco descartável. A suíte alunos.spec.ts passou 10/10 com credenciais próprias do docente. CI ajustado para separar as credenciais. Workflow remoto não executado.
+- Lint, typecheck e git diff --check aprovados. No ambiente habitual, somente leitura agregada. Quatro grades de quatro titulares distintos, revisão zero e nenhum vínculo divergente entre aluno e sessão ou recorrência. Sem alteração das contas locais.
+
+## v2.0 • Configuração inicial de disponibilidade
+
+- Esta rodada substitui a criação automática da grade de 15 faixas. Novos docentes recebem agenda vazia. Início e Agenda oferecem a sugestão ou o editor personalizado. A confirmação usa POST /grades com revisão e a mesma proteção de concorrência da edição. Cancelar descarta o rascunho. Nenhuma migration alterada ou adicionada.
+- JDK 21, Maven verify offline com PostgreSQL 17 real via Testcontainers, 79/79 aprovados. Verificados agenda sem vagas, recusa de avulsa sem grade, primeira confirmação, conflito de revisão, isolamento e preservação da base. Lint, typecheck, build, Vitest (85/85) e git diff --check aprovados.
+- Playwright em Chrome com Next de produção, API e PostgreSQL 17 temporários em 1366×800 e 375×812. bootstrap.spec.ts passou 2/2 com confirmação da sugestão, cancelamento sem escrita, personalização, persistência e retorno ao dashboard. alunos.spec.ts passou 10/10 com a grade de demonstração já existente, iniciando em revisão zero. A suíte contas.spec.ts foi adaptada à confirmação e não foi repetida nesta rodada.
+- API local atualizada com iniciar.ps1 -SomenteBackend. API e banco saudáveis. Antes e depois da atualização, quatro grades de quatro titulares e 60 faixas no volume habitual. Nenhuma conta local foi usada para as mutações dos testes.
+
 ## Verificação de entrega
 
 Por fatia, executar Maven verify com JDK 21 e Testcontainers PostgreSQL, instalação npm pelo lockfile com Node 24, lint, typecheck, testes unitários e de componentes, build e Playwright integrado com banco descartável. Conferir desktop, celular, teclado e datas em navegador com fuso diferente de São Paulo. Validar Compose e inicialização sem dados de demonstração por padrão. Registrar falhas e limitações no relatório da entrega.
