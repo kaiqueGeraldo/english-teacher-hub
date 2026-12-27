@@ -20,7 +20,6 @@ async function entrar(page: Page) {
   await campoSenha.press("Enter");
   const resposta = await login;
   expect(resposta.status()).toBe(200);
-  expect(Object.keys(await resposta.json()).sort()).toEqual(["email", "id"]);
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByRole("heading", { name: "Pendências e preparação" })).toBeVisible();
   await page.getByRole("link", { name: "Alunos" }).click();
@@ -58,6 +57,15 @@ test("agenda semanal com rolagem interna e navegação", async ({ page }, info) 
   await botao(page, "Confirmar cancelamento").click();
   await expect(editor).toBeHidden();
   await expect(botao(page, "Intervalo, " + data + ", 11:00 – 11:30")).toBeVisible();
+});
+
+test("login do BFF devolve apenas a identidade do professor", async ({ request }) => {
+  // O redirecionamento da tela de login pode descartar o corpo da resposta no Chromium.
+  const resposta = await request.post("/api/auth/login", {
+    headers: { Origin: origem }, data: { email, senha },
+  });
+  expect(resposta.status()).toBe(200);
+  expect(Object.keys(await resposta.json()).sort()).toEqual(["email", "id"]);
 });
 
 test("acesso privado, origem, sessão e saída", async ({ page, context }) => {
