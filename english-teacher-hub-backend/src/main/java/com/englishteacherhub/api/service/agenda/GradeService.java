@@ -65,7 +65,9 @@ public class GradeService {
 
     @Transactional
     public GradeSalva salvar(UUID id, Disponibilidade dados) {
-        long revisao = controle.iniciar(dados.revisao());
+        var agenda = controle.travar();
+        var alvo = id == null ? null : controle.buscar(Grade.class, id);
+        long revisao = controle.avancar(agenda, dados.revisao());
         validar(dados);
         var domingo = domingoAtual();
         var solicitado = Objects.requireNonNullElse(dados.vigenteDesde(), domingo);
@@ -76,8 +78,7 @@ public class GradeService {
         var base = grades.reversed().stream().filter(g -> !g.getVigenteDesde().isAfter(desde))
                 .findFirst().orElse(null);
         boolean substituir = base != null && base.getVigenteDesde().equals(desde);
-        if (id != null) {
-            var alvo = controle.buscar(Grade.class, id);
+        if (alvo != null) {
             exigir(desde.isAfter(domingo) && alvo.getVigenteDesde().equals(desde),
                     "Edite apenas versões futuras mantendo o domingo de início.");
         } else if (substituir && !desde.equals(domingo)) {
@@ -97,8 +98,9 @@ public class GradeService {
 
     @Transactional
     public void excluir(UUID id, long revisao) {
-        controle.iniciar(revisao);
+        var agenda = controle.travar();
         var alvo = controle.buscar(Grade.class, id);
+        controle.avancar(agenda, revisao);
         var desde = alvo.getVigenteDesde();
         var grades = banco.grades();
         var base = grades.reversed().stream().filter(g -> g.getVigenteDesde().isBefore(desde))

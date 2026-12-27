@@ -59,11 +59,11 @@ class CalendarioTest {
 
     @Test void revisaoAntigaNaoAvanca() {
         var banco = org.mockito.Mockito.mock(AgendaRepository.class);
-        var agenda = new Agenda(1L, 8);
+        var agenda = new Agenda(java.util.UUID.randomUUID(), 8);
         org.mockito.Mockito.when(banco.travar()).thenReturn(agenda);
         var controle = new ControleAgenda(banco);
-        assertEquals(9, controle.iniciar(8));
-        assertEquals("VERSAO_DESATUALIZADA", assertThrows(ErroApi.class, () -> controle.iniciar(8)).getCodigo());
+        assertEquals(9, controle.avancar(controle.travar(), 8));
+        assertEquals("VERSAO_DESATUALIZADA", assertThrows(ErroApi.class, () -> controle.avancar(controle.travar(), 8)).getCodigo());
         assertEquals(9, agenda.getRevisao());
     }
 }

@@ -9,6 +9,8 @@ import com.englishteacherhub.api.infra.security.JwtService;
 import com.englishteacherhub.api.infra.security.SecurityConfig;
 import com.englishteacherhub.api.service.aluno.AlunoService;
 import com.englishteacherhub.api.service.professor.AuthService;
+import com.englishteacherhub.api.domain.professor.Papel;
+import com.englishteacherhub.api.service.professor.UsuarioService;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,66 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({SecurityConfig.class, JwtService.class, AuthService.class, AlunoService.class})
 class FatiaUmMvcTest {
     @Autowired MockMvc mvc;
+    @MockitoBean UsuarioService usuarios;
+    final UUID docente = UUID.randomUUID();
+    final Professor professor = mock(Professor.class);
+
+    @org.junit.jupiter.api.BeforeEach
+    void autenticar() {
+        when(professor.getId()).thenReturn(docente);
+        when(professor.isAtivo()).thenReturn(true);
+        when(professor.getPapel()).thenReturn(Papel.PROFESSOR);
+        when(professores.findById(docente)).thenReturn(Optional.of(professor));
+    }
+
+    @Test void aplicaPapelTrocaERevogacao() throws Exception {
+        String token = "Bearer " + jwt.emitir(docente, Papel.PROFESSOR);
+        mvc.perform(get("/admin/usuarios").header("Authorization", token)).andExpect(status().isForbidden());
+        when(professor.isPrecisaTrocarSenha()).thenReturn(true);
+        mvc.perform(get("/alunos").header("Authorization", token)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.codigo").value("TROCA_SENHA_OBRIGATORIA"));
+        mvc.perform(get("/auth/me").header("Authorization", token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.precisaTrocarSenha").value(true));
+        mvc.perform(post("/auth/logout").header("Authorization", token)).andExpect(status().isNoContent());
+        when(professor.isAtivo()).thenReturn(false);
+        mvc.perform(get("/auth/me").header("Authorization", token)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(alunos, usuarios);
+    }
+
+    @Test void trocaExigeSenhaAtualEDesbloqueiaComMesmoToken() throws Exception {
+        var conta = new Professor("Docente", "docente@example.test", encoder.encode("senha-atual"), Papel.PROFESSOR);
+        org.springframework.test.util.ReflectionTestUtils.setField(conta, "id", docente);
+        when(professores.findById(docente)).thenReturn(Optional.of(conta));
+        when(professores.travar(docente)).thenReturn(Optional.of(conta));
+        var token = "Bearer " + jwt.emitir(docente, Papel.PROFESSOR);
+        for (var nova : java.util.List.of("curta", "senha-atual", "á".repeat(37))) {
+            mvc.perform(post("/auth/alterar-senha").header("Authorization", token).contentType("application/json")
+                    .content(mapper.writeValueAsBytes(java.util.Map.of("senhaAtual", "senha-atual", "novaSenha", nova))))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(post("/auth/alterar-senha").header("Authorization", token).contentType("application/json")
+                .content("""
+                        {"senhaAtual":"incorreta","novaSenha":"senha-nova"}
+                        """)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/dashboard").header("Authorization", token)).andExpect(status().isForbidden());
+        mvc.perform(post("/auth/alterar-senha").header("Authorization", token).contentType("application/json")
+                .content("""
+                        {"senhaAtual":"senha-atual","novaSenha":"senha-nova"}
+                        """)).andExpect(status().isNoContent());
+        org.junit.jupiter.api.Assertions.assertTrue(encoder.matches("senha-nova", conta.getSenhaHash()));
+        mvc.perform(get("/auth/me").header("Authorization", token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.precisaTrocarSenha").value(false));
+        mvc.perform(get("/dashboard").header("Authorization", token)).andExpect(status().isOk());
+    }
+
+    @Test void administradorSemAgenda() throws Exception {
+        when(professor.getPapel()).thenReturn(Papel.ADMIN);
+        var token = "Bearer " + jwt.emitir(docente, Papel.ADMIN);
+        for (var rota : java.util.List.of("/alunos", "/agenda/semana", "/grades", "/recorrencias", "/sessoes/x", "/dashboard"))
+            mvc.perform(get(rota).header("Authorization", token)).andExpect(status().isForbidden());
+        mvc.perform(get("/admin/usuarios").header("Authorization", token)).andExpect(status().isOk());
+        verifyNoInteractions(alunos, grades, regras, sessoes, dashboard);
+    }
     @MockitoBean ApplicationAvailability disponibilidade;
 
     @Test void healthPublicoDependeDaProntidao() throws Exception {
@@ -57,7 +119,7 @@ class FatiaUmMvcTest {
     @Test void encaminhaFiltroDoHistoricoERecusaEstadoInvalido() throws Exception {
         var id = UUID.randomUUID();
         var rota = "/alunos/" + id + "/historico";
-        var bearer = "Bearer " + jwt.emitir();
+        var bearer = "Bearer " + jwt.emitir(docente, Papel.PROFESSOR);
         mvc.perform(get(rota).header("Authorization", bearer).param("status", "CANCELADA"))
                 .andExpect(status().isOk());
         verify(perfis).historico(id, 0, 20, com.englishteacherhub.api.domain.agenda.Estado.CANCELADA);
@@ -73,7 +135,7 @@ class FatiaUmMvcTest {
                     corpo.put("data", "2027-01-04").put("inicio", "08:00").put("fim", "09:00");
                 if (tamanho >= 0) corpo.put("motivo", "m".repeat(tamanho));
                 var resposta = mvc.perform(post("/sessoes/ref/" + acao)
-                        .header("Authorization", "Bearer " + jwt.emitir())
+                        .header("Authorization", "Bearer " + jwt.emitir(docente, Papel.PROFESSOR))
                         .contentType("application/json").content(corpo.toString()));
                 if (tamanho > 300) resposta.andExpect(status().isBadRequest()).andExpect(jsonPath("$.campos.motivo").exists());
                 else resposta.andExpect(status().isOk());
@@ -88,11 +150,11 @@ class FatiaUmMvcTest {
                 """;
         for (var invalido : java.util.List.of(corpo.replace("true", "1"), corpo.replace("true", "\"true\""),
                 corpo.replace(":1,", ":1.5,"), corpo.replace("11:00", "24:00"))) {
-            mvc.perform(post("/sessoes").header("Authorization", "Bearer " + jwt.emitir())
+            mvc.perform(post("/sessoes").header("Authorization", "Bearer " + jwt.emitir(docente, Papel.PROFESSOR))
                     .contentType("application/json").content(invalido))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("FORMATO_INVALIDO"));
         }
-        mvc.perform(put("/alunos/" + UUID.randomUUID()).header("Authorization", "Bearer " + jwt.emitir())
+        mvc.perform(put("/alunos/" + UUID.randomUUID()).header("Authorization", "Bearer " + jwt.emitir(docente, Papel.PROFESSOR))
                 .contentType("application/json").content("""
                     {"nome":"Teste","whatsapp":"+12025550123","nivel":"A1","objetivo":"Prática",
                      "cor":"#abcdef","status":"PAUSADO","versao":0,"encerrarVinculosFuturos":1,"revisao":3}
@@ -102,7 +164,7 @@ class FatiaUmMvcTest {
 
     @Test void falhaDePersistenciaNaoExibeDetalhes() throws Exception {
         when(dashboard.consultar()).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("SQL interno"));
-        mvc.perform(get("/dashboard").header("Authorization", "Bearer " + jwt.emitir()))
+        mvc.perform(get("/dashboard").header("Authorization", "Bearer " + jwt.emitir(docente, Papel.PROFESSOR)))
                 .andExpect(status().isInternalServerError())
                 .andExpect(content().json("""
                         {"codigo":"ERRO_INTERNO","mensagem":"Não foi possível concluir a operação."}
@@ -110,7 +172,7 @@ class FatiaUmMvcTest {
     }
 
     @Test void limitaPaginacaoAntesDeConsultar() throws Exception {
-        var bearer = "Bearer " + jwt.emitir();
+        var bearer = "Bearer " + jwt.emitir(docente, Papel.PROFESSOR);
         for (String rota : java.util.List.of("/alunos", "/alunos/" + UUID.randomUUID() + "/historico"))
             for (String query : java.util.List.of("size=100000", "size=-1", "size=0", "page=-1"))
                 mvc.perform(get(rota + "?" + query).header("Authorization", bearer))
@@ -121,13 +183,13 @@ class FatiaUmMvcTest {
     @Test void validaLimiteEExclusaoDeEvolucao() throws Exception {
         var aluno = UUID.randomUUID();
         var id = UUID.randomUUID();
-        var bearer = "Bearer " + jwt.emitir();
+        var bearer = "Bearer " + jwt.emitir(docente, Papel.PROFESSOR);
         var rota = "/alunos/" + aluno + "/evolucoes-nivel/" + id;
         mvc.perform(put("/alunos/" + aluno).header("Authorization", bearer).contentType("application/json")
                 .content(mapper.writeValueAsString(java.util.Map.of("observacaoNivel", "x".repeat(501)))))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.campos.observacaoNivel").exists());
         mvc.perform(delete(rota)).andExpect(status().isUnauthorized());
-        when(evolucoes.excluir(aluno, id)).thenReturn(1, 0);
+        when(evolucoes.excluir(docente, aluno, id)).thenReturn(1, 0);
         mvc.perform(delete(rota).header("Authorization", bearer)).andExpect(status().isNoContent());
         mvc.perform(delete(rota).header("Authorization", bearer)).andExpect(status().isNotFound());
     }
@@ -135,7 +197,7 @@ class FatiaUmMvcTest {
     @Test void inicioEPreviaExigemAutenticacao() throws Exception {
         var id = UUID.randomUUID();
         var rota = "/alunos/" + id + "/impacto-inativacao";
-        var bearer = "Bearer " + jwt.emitir();
+        var bearer = "Bearer " + jwt.emitir(docente, Papel.PROFESSOR);
         mvc.perform(get("/dashboard")).andExpect(status().isUnauthorized());
         mvc.perform(get(rota)).andExpect(status().isUnauthorized());
         var vazio = java.util.List.<Aula>of();
@@ -146,7 +208,7 @@ class FatiaUmMvcTest {
                 .andExpect(jsonPath("$.resumoSemana.minutosSemanais").value(0))
                 .andExpect(jsonPath("$.resumoSemana.semPlanoProximos7Dias").value(0))
                 .andExpect(jsonPath("$.distribuicaoSemana").isArray()).andExpect(jsonPath("$.proximasAulas").isArray());
-        when(alunos.findById(id)).thenReturn(Optional.of(mock(Aluno.class)));
+        when(alunos.consultar(id)).thenReturn(Optional.of(mock(Aluno.class)));
         when(controle.impacto(id)).thenReturn(new ControleAgenda.Impacto(7, 2, 3, 1));
         mvc.perform(get(rota).header("Authorization", bearer)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.revisao").value(7)).andExpect(jsonPath("$.recorrencias").value(2))
@@ -154,7 +216,7 @@ class FatiaUmMvcTest {
     }
 
     @Test void validaAcompanhamento() throws Exception {
-        String bearer = "Bearer " + jwt.emitir();
+        String bearer = "Bearer " + jwt.emitir(docente, Papel.PROFESSOR);
         mvc.perform(put("/sessoes/ref/planejamento").header("Authorization", bearer)
                 .contentType("application/json").content("{}")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.tema").exists()).andExpect(jsonPath("$.campos.revisao").exists());
@@ -171,7 +233,7 @@ class FatiaUmMvcTest {
 
     @Test
     void validaRevisaoEFormatoDeHorario() throws Exception {
-        String bearer = "Bearer " + jwt.emitir();
+        String bearer = "Bearer " + jwt.emitir(docente, Papel.PROFESSOR);
         mvc.perform(get("/agenda/semana?inicio=2026-12-27")).andExpect(status().isUnauthorized());
         mvc.perform(post("/sessoes").header("Authorization", bearer).contentType("application/json").content("{}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.campos.revisao").exists());
@@ -189,7 +251,7 @@ class FatiaUmMvcTest {
 
     @Test
     void avulsaSemConfirmacaoNaoRecebePermissaoImplicita() throws Exception {
-        mvc.perform(post("/sessoes").header("Authorization", "Bearer " + jwt.emitir())
+        mvc.perform(post("/sessoes").header("Authorization", "Bearer " + jwt.emitir(docente, Papel.PROFESSOR))
                 .contentType("application/json").content("""
                 {"revisao":1,"alunoId":"00000000-0000-4000-a000-000000000014",
                  "data":"2026-12-27","inicio":"11:00","fim":"12:00"}
@@ -200,7 +262,7 @@ class FatiaUmMvcTest {
     @Test
     void excluirGradeExigeRevisao() throws Exception {
         var id = UUID.randomUUID();
-        var bearer = "Bearer " + jwt.emitir();
+        var bearer = "Bearer " + jwt.emitir(docente, Papel.PROFESSOR);
         mvc.perform(delete("/grades/" + id).header("Authorization", bearer)).andExpect(status().isBadRequest());
         mvc.perform(delete("/grades/" + id + "?revisao=7").header("Authorization", bearer))
                 .andExpect(status().isNoContent());
@@ -209,13 +271,11 @@ class FatiaUmMvcTest {
 
     @Test
     void exigeBearerMesmoComCookieEPermiteLogin() throws Exception {
-        var professor = mock(Professor.class);
-        when(professor.getId()).thenReturn(1L);
         when(professor.getEmail()).thenReturn("professor@example.test");
         when(professor.getSenhaHash()).thenReturn(encoder.encode("teste-apenas"));
-        when(professores.findById(1L)).thenReturn(Optional.of(professor));
+        when(professores.porEmail("professor@example.test")).thenReturn(Optional.of(professor));
 
-        mvc.perform(get("/alunos").header("Cookie", "token=" + jwt.emitir()))
+        mvc.perform(get("/alunos").header("Cookie", "token=" + jwt.emitir(docente, Papel.PROFESSOR)))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.codigo").value("NAO_AUTORIZADO"));
         String dados = """
                 {"email":"professor@example.test","senha":"teste-apenas"}
@@ -223,24 +283,24 @@ class FatiaUmMvcTest {
         mvc.perform(post("/auth/login").contentType("application/json").content(dados.replace("teste-apenas", "erro")))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.codigo").value("CREDENCIAIS_INVALIDAS"));
         var resposta = mvc.perform(post("/auth/login").contentType("application/json").content(dados))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.professor.id").value(1))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.professor.id").value(docente.toString()))
                 .andReturn().getResponse();
         String bearer = "Bearer " + mapper.readTree(resposta.getContentAsByteArray()).get("token").asString();
-        mvc.perform(get("/auth/user").header("Authorization", bearer))
+        mvc.perform(get("/auth/me").header("Authorization", bearer))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.senhaHash").doesNotExist());
         mvc.perform(post("/auth/logout").header("Authorization", bearer)).andExpect(status().isNoContent());
     }
 
     @Test
     void validaCorpoPaginacaoEConflitoDeVersao() throws Exception {
-        String bearer = "Bearer " + jwt.emitir();
+        String bearer = "Bearer " + jwt.emitir(docente, Papel.PROFESSOR);
         mvc.perform(get("/alunos?size=101").header("Authorization", bearer)).andExpect(status().isBadRequest());
         mvc.perform(post("/alunos").header("Authorization", bearer).contentType("application/json").content("{}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.campos.nome").value("Campo obrigatório."));
         UUID id = UUID.randomUUID();
         var aluno = mock(Aluno.class);
         when(aluno.getVersao()).thenReturn(1L);
-        when(alunos.findById(id)).thenReturn(Optional.of(aluno));
+        when(alunos.consultar(id)).thenReturn(Optional.of(aluno));
         mvc.perform(put("/alunos/" + id).header("Authorization", bearer).contentType("application/json").content("""
                 {"nome":"Teste","nivel":"A1","objetivo":"Teste","whatsapp":"+12025550123",
                 "cor":"#abcdef","status":"ATIVO","versao":0}

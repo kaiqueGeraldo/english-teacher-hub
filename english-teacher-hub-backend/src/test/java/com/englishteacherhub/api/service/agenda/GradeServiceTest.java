@@ -20,7 +20,7 @@ class GradeServiceTest {
     final UUID id = futura.getId();
 
     @BeforeEach void preparar() {
-        when(banco.travar()).thenReturn(new Agenda(1L, 3));
+        when(banco.travar()).thenReturn(new Agenda(java.util.UUID.randomUUID(), 3));
         when(banco.grades()).thenReturn(List.of(base, futura));
         when(banco.obter(Grade.class, id)).thenReturn(futura);
         when(banco.obter(Grade.class, base.getId())).thenReturn(base);

@@ -42,7 +42,8 @@ public class SessaoService {
     public Semana semana(LocalDate inicio) {
         exigir(inicio.getDayOfWeek() == DayOfWeek.SUNDAY, "Selecione um domingo.");
         long revisao = banco.revisao();
-        var grade = grades.vigente(inicio);
+        // A base da v2 inicia na quarta-feira da semana de transição.
+        var grade = grades.vigente(inicio.plusDays(6));
         var fim = inicio.plusWeeks(1);
         var regras = banco.vigentes(null, inicio, fim);
         var sessoes = banco.sessoes(inicio, fim);
@@ -57,7 +58,7 @@ public class SessaoService {
         for (var data = inicio; data.isBefore(fim); data = data.plusDays(1)) {
             var blocos = new ArrayList<Bloco>();
             dias.add(new Dia(data, blocos));
-            if (grade == null) continue;
+            if (grade == null || data.isBefore(grade.vigenteDesde())) continue;
             var aulas = new HashMap<LocalTime, Sessao>();
             for (var aula : ocupantes(data, regras, sessoes)) aulas.put(aula.getInicio(), aula);
             for (var hora = grade.inicio(); hora.isBefore(grade.fim());) {
@@ -143,8 +144,9 @@ public class SessaoService {
 
     @Transactional
     public Detalhe criar(Avulsa dados) {
-        long revisao = controle.iniciar(dados.revisao());
+        var agenda = controle.travar();
         controle.ativo(dados.alunoId());
+        long revisao = controle.avancar(agenda, dados.revisao());
         validarDestino(dados.data(), dados.inicio(), dados.fim(), dados.permitirForaDaGrade(), null);
         var aula = new Sessao(null, dados.alunoId(), dados.data(), dados.inicio(), dados.fim(),
                 Estado.AGENDADA, null, null, null);
@@ -154,8 +156,9 @@ public class SessaoService {
 
     @Transactional
     public Detalhe cancelar(String ref, Cancelamento dados) {
-        long revisao = controle.iniciar(dados.revisao());
+        var agenda = controle.travar();
         var aula = agendada(ref);
+        long revisao = controle.avancar(agenda, dados.revisao());
         aula.cancelar(opcional(dados.motivo()));
         if (aula.getId() == null) banco.inserir(aula);
         return new Detalhe(revisao, resumo(aula, null));
@@ -163,8 +166,9 @@ public class SessaoService {
 
     @Transactional
     public Remarcacao remarcar(String ref, Destino dados) {
-        long revisao = controle.iniciar(dados.revisao());
+        var agenda = controle.travar();
         var origem = agendada(ref);
+        long revisao = controle.avancar(agenda, dados.revisao());
         controle.ativo(origem.getAlunoId());
         validarDestino(dados.data(), dados.inicio(), dados.fim(), dados.permitirForaDaGrade(), origem);
         origem.remarcar(opcional(dados.motivo()));
@@ -190,8 +194,9 @@ public class SessaoService {
 
     @Transactional
     public Detalhe planejar(String ref, Preparacao dados) {
-        long revisao = controle.iniciar(dados.revisao());
+        var agenda = controle.travar();
         var aula = agendada(ref);
+        long revisao = controle.avancar(agenda, dados.revisao());
         if (aula.getId() == null) banco.inserir(aula);
         var plano = banco.obter(Planejamento.class, aula.getId());
         boolean novo = plano == null;
@@ -203,8 +208,9 @@ public class SessaoService {
 
     @Transactional
     public Detalhe registrar(String ref, Conclusao dados) {
-        long revisao = controle.iniciar(dados.revisao());
+        var agenda = controle.travar();
         var aula = resolver(ref);
+        long revisao = controle.avancar(agenda, dados.revisao());
         if (!aula.ocupa())
             throw new ErroApi(CONFLICT, "ESTADO_INVALIDO", "Aula cancelada ou remarcada.");
         exigir(!aula.getData().atTime(aula.getInicio()).isAfter(agora()), "A aula ainda não começou.");

@@ -16,7 +16,7 @@ class EvolucaoNivelTest {
     private void editar(Nivel nivel, Boolean registrar) {
         var alunos = mock(AlunoRepository.class);
         var aluno = mock(Aluno.class);
-        when(alunos.findById(id)).thenReturn(Optional.of(aluno));
+        when(alunos.consultar(id)).thenReturn(Optional.of(aluno));
         when(aluno.getNivel()).thenReturn(Nivel.A1);
         when(aluno.getVersao()).thenReturn(0L);
         var dados = new DadosAluno("Teste", null, "a@example.test", nivel, "Teste", "#abcdef",

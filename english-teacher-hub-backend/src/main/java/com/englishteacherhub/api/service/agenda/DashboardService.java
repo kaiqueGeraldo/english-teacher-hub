@@ -69,7 +69,7 @@ public class DashboardService {
         long minutos = semana.stream().mapToLong(a -> Duration.between(a.inicio(), a.fim()).toMinutes()).sum();
         var resumo = new Resumo(semana.size(), distribuicao.stream().mapToLong(Dia::realizadas).sum(),
                 semana.stream().filter(DashboardService::futura).count(), dia.size(), pendentes.total(),
-                alunos.countByStatus(StatusAluno.ATIVO), minutos, preparar.size());
+                alunos.contar(StatusAluno.ATIVO), minutos, preparar.size());
         return new Dashboard(hoje, banco.revisao(), resumo, dia,
                 pendentes.itens().stream().map(resumir).toList(), preparar, distribuicao,
                 proximas.stream().map(resumir).toList());

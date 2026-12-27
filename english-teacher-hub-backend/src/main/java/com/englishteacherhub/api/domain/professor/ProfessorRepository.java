@@ -1,12 +1,38 @@
 package com.englishteacherhub.api.domain.professor;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.Query;
+import jakarta.persistence.LockModeType;
+import java.util.*;
+import org.springframework.data.jpa.repository.*;
 
-public interface ProfessorRepository extends JpaRepository<Professor, Long> {
+public interface ProfessorRepository extends JpaRepository<Professor, UUID> {
+    boolean existsByPapel(Papel papel);
+
+    @Query("from Professor where lower(email) = lower(:email)")
+    Optional<Professor> porEmail(String email);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("from Professor where id = :id")
+    Optional<Professor> travar(UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("from Professor where papel = com.englishteacherhub.api.domain.professor.Papel.ADMIN and ativo = true order by id")
+    List<Professor> administradoresAtivos();
+
+    @Query("""
+            select new com.englishteacherhub.api.domain.professor.DadosConta$Resumo(
+                p.id, p.nome, p.email, p.papel, p.ativo, p.precisaTrocarSenha, p.criadoEm, count(a.id))
+            from Professor p left join Aluno a on a.professorId = p.id
+            where (:papel is null or p.papel = :papel) and (:ativo is null or p.ativo = :ativo)
+              and (locate(lower(:busca), lower(p.nome)) > 0 or locate(lower(:busca), lower(p.email)) > 0)
+            group by p.id, p.nome, p.email, p.papel, p.ativo, p.precisaTrocarSenha, p.criadoEm
+            order by p.nome, p.id
+            """)
+    List<DadosConta.Resumo> listar(Papel papel, Boolean ativo, String busca);
+
     @Modifying
-    @Query(value = "insert into professor (id, email, senha_hash) values (1, ?1, ?2) on conflict (id) do nothing",
-            nativeQuery = true)
+    @Query(value = """
+            insert into professor (nome, email, senha_hash, papel)
+            values ('Administrador', ?1, ?2, 'ADMIN') on conflict do nothing
+            """, nativeQuery = true)
     void provisionar(String email, String hash);
 }

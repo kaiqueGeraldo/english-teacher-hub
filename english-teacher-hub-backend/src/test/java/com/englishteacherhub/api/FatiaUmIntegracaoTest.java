@@ -1,6 +1,7 @@
 package com.englishteacherhub.api;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -26,7 +27,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
-        "hub.professor.email=professor@example.test",
+        "hub.professor.email=admin@example.test",
         "hub.professor.senha=valor-ficticio-para-testes",
         "hub.jwt-secret=segredo-ficticio-apenas-para-testes-locais"
 })
@@ -50,6 +51,17 @@ class FatiaUmIntegracaoTest {
         registro.add("spring.datasource.password", BANCO::getPassword);
     }
 
+    static final UUID DOCENTE = UUID.randomUUID();
+
+    void prepararProfessor() {
+        jdbc.update("""
+                insert into professor (id, nome, email, senha_hash, papel)
+                select ?, 'Professor', 'professor@example.test', senha_hash, 'PROFESSOR'
+                from professor where papel = 'ADMIN' on conflict do nothing
+                """, DOCENTE);
+        jdbc.update("insert into agenda (professor_id) values (?) on conflict do nothing", DOCENTE);
+    }
+
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
@@ -59,20 +71,23 @@ class FatiaUmIntegracaoTest {
     @Order(1)
     void inicializaSemReaplicarMigracao() {
         assertEquals(0, flyway.migrate().migrationsExecuted);
-        assertEquals(1, jdbc.queryForObject("select count(*) from professor where id=1", Integer.class));
-        assertEquals(0L, jdbc.queryForObject("select revisao from agenda where id=1", Long.class));
-        assertTrue(jdbc.queryForObject("select senha_hash from professor", String.class).startsWith("$2"));
+        assertEquals(1, jdbc.queryForObject("select count(*) from professor where papel='ADMIN'", Integer.class));
+        assertEquals(0, jdbc.queryForObject("select count(*) from agenda", Integer.class));
+        prepararProfessor();
+        assertEquals(1, jdbc.queryForObject("select count(*) from professor where id=?", Integer.class, DOCENTE));
+        assertEquals(0L, jdbc.queryForObject("select revisao from agenda where professor_id=?", Long.class, DOCENTE));
+        assertTrue(jdbc.queryForObject("select senha_hash from professor where id=?", String.class, DOCENTE).startsWith("$2"));
     }
 
     @Test
     void exigeAutenticacao() throws Exception {
         mvc.perform(get("/alunos")).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.codigo").exists());
-        mvc.perform(get("/auth/user").header("Authorization", "Bearer invalido")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/auth/me").header("Authorization", "Bearer invalido")).andExpect(status().isUnauthorized());
         mvc.perform(post("/auth/login").contentType("application/json").content(LOGIN.replace("valor", "erro")))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.codigo").value("CREDENCIAIS_INVALIDAS"));
         String bearer = login();
-        mvc.perform(get("/auth/user").header("Authorization", bearer))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(1))
+        mvc.perform(get("/auth/me").header("Authorization", bearer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(DOCENTE.toString()))
                 .andExpect(jsonPath("$.senhaHash").doesNotExist());
         mvc.perform(post("/auth/logout").header("Authorization", bearer)).andExpect(status().isNoContent());
     }
@@ -184,6 +199,7 @@ class FatiaUmIntegracaoTest {
     }
 
     private String login() throws Exception {
+        prepararProfessor();
         var resultado = mvc.perform(post("/auth/login").contentType("application/json").content(LOGIN))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.professor.email").value("professor@example.test"))
                 .andReturn().getResponse();

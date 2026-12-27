@@ -1,5 +1,6 @@
 package com.englishteacherhub.api.domain.agenda;
 
+import com.englishteacherhub.api.domain.DoProfessor;
 import jakarta.persistence.*;
 import lombok.*;
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -10,13 +11,13 @@ import java.util.UUID;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
-public class Grade {
+public class Grade extends DoProfessor {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(nullable = false)
     private UUID id;
 
-    @Column(name = "vigente_desde", nullable = false, unique = true)
+    @Column(name = "vigente_desde", nullable = false)
     private LocalDate vigenteDesde;
 
     @JsonFormat(pattern = "HH:mm")

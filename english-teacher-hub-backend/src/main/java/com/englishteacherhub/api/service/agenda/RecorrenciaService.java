@@ -21,16 +21,20 @@ public class RecorrenciaService {
     private final GradeService grades;
 
     public Lista<Recorrencia> futuras(UUID alunoId) {
+        if (alunoId != null) controle.buscar(Aluno.class, alunoId);
         return new Lista<>(banco.revisao(), controle.regrasFuturas(alunoId, agora()));
     }
 
     public Lista<Recorrencia> listar(UUID alunoId) {
+        if (alunoId != null) controle.buscar(Aluno.class, alunoId);
         return new Lista<>(banco.revisao(), banco.regras(alunoId));
     }
 
     @Transactional
     public RegraSalva criar(Fixo dados) {
-        long revisao = controle.iniciar(dados.revisao());
+        var agenda = controle.travar();
+        controle.ativo(dados.alunoId());
+        long revisao = controle.avancar(agenda, dados.revisao());
         var regra = new Recorrencia(null, dados.alunoId(), dados.diaSemana(), dados.inicio(), dados.fim(),
                 dados.desde(), dados.ateExclusivo(), null);
         reservar(List.of(regra), false);
@@ -39,7 +43,9 @@ public class RecorrenciaService {
 
     @Transactional
     public Lista<Recorrencia> lote(Lote dados) {
-        long revisao = controle.iniciar(dados.revisao());
+        var agenda = controle.travar();
+        controle.ativo(dados.alunoId());
+        long revisao = controle.avancar(agenda, dados.revisao());
         var novas = dados.itens().stream().map(i -> new Recorrencia(null, dados.alunoId(),
                 i.diaSemana(), i.inicio(), i.fim(), dados.desde(), dados.ateExclusivo(), null)).toList();
         reservar(novas, true);
@@ -49,7 +55,6 @@ public class RecorrenciaService {
     // O lote compartilha aluno e vigência. Valida inclusive as linhas anteriores antes de inserir.
     private void reservar(List<Recorrencia> novas, boolean lote) {
         var base = novas.getFirst();
-        controle.ativo(base.getAlunoId());
         var versoes = grades.versoes(base.getDesde(), base.getAteExclusivo());
         var existentes = new ArrayList<>(banco.regras(null));
         var sessoes = banco.sessoes(base.getDesde(), base.getAteExclusivo());
@@ -84,8 +89,10 @@ public class RecorrenciaService {
 
         var linhagem = new HashSet<UUID>();
         var anterior = regra.getAnteriorId();
+        var porId = new HashMap<UUID, Recorrencia>();
+        if (anterior != null) existentes.forEach(r -> porId.put(r.getId(), r));
         while (anterior != null && linhagem.add(anterior))
-            anterior = controle.buscar(Recorrencia.class, anterior).getAnteriorId();
+            anterior = porId.get(anterior).getAnteriorId();
         var excecoes = new ErroApi(CONFLICT, "EXCECAO_EXISTENTE",
                 "O novo horário recriaria uma aula cancelada ou remarcada. Escolha outra vigência.");
         for (var aula : sessoes) {
@@ -100,10 +107,12 @@ public class RecorrenciaService {
 
     @Transactional
     public Mudanca alterar(UUID id, Alteracao dados) {
-        long revisao = controle.iniciar(dados.revisao());
+        var agenda = controle.travar();
         var anterior = controle.buscar(Recorrencia.class, id);
+        long revisao = controle.avancar(agenda, dados.revisao());
         var nova = new Recorrencia(null, anterior.getAlunoId(), dados.diaSemana(), dados.inicio(), dados.fim(),
                 dados.efetivaEm(), anterior.getAteExclusivo(), id);
+        controle.ativo(anterior.getAlunoId());
         cortar(anterior, dados.efetivaEm());
         reservar(List.of(nova), false);
         return new Mudanca(revisao, anterior, nova);
@@ -111,8 +120,9 @@ public class RecorrenciaService {
 
     @Transactional
     public RegraSalva encerrar(UUID id, Corte dados) {
-        long revisao = controle.iniciar(dados.revisao());
+        var agenda = controle.travar();
         var regra = controle.buscar(Recorrencia.class, id);
+        long revisao = controle.avancar(agenda, dados.revisao());
         cortar(regra, dados.efetivaEm());
         return new RegraSalva(revisao, regra);
     }

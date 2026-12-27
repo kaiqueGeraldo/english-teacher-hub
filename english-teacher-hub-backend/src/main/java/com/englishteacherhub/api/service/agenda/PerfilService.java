@@ -4,6 +4,7 @@ import com.englishteacherhub.api.domain.agenda.*;
 import com.englishteacherhub.api.domain.agenda.DadosAgenda.*;
 import com.englishteacherhub.api.domain.aluno.Aluno;
 import com.englishteacherhub.api.domain.aluno.EvolucaoNivelRepository;
+import static com.englishteacherhub.api.infra.security.ContaAtual.professorId;
 import java.time.*;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -37,7 +38,7 @@ public class PerfilService {
         }).toList();
         return new Perfil(aluno, banco.revisao(), aula == null ? null : montar(aula, aluno, null, plano, null,
                 false, historicos.origens(List.of(aula)), agora), reforcos, regras, historicos.contadores(id, agora),
-                evolucoes.findByAlunoIdOrderByDataMudancaDescCriadoEmDesc(id));
+                evolucoes.listar(professorId(), id));
     }
 
     static Sessao proxima(LocalDateTime agora, List<Recorrencia> regras, Sessao gravada,

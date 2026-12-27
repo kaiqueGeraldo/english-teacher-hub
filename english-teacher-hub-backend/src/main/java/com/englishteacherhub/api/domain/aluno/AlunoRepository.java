@@ -1,12 +1,22 @@
 package com.englishteacherhub.api.domain.aluno;
 
-import java.util.UUID;
+import static com.englishteacherhub.api.infra.security.ContaAtual.professorId;
+import java.util.*;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.repository.Repository;
 
-public interface AlunoRepository extends JpaRepository<Aluno, UUID> {
-    long countByStatus(StatusAluno status);
-    Page<Aluno> findByNomeContainingIgnoreCase(String nome, Pageable pagina);
-    Page<Aluno> findByNomeContainingIgnoreCaseAndStatus(String nome, StatusAluno status, Pageable pagina);
+public interface AlunoRepository extends Repository<Aluno, UUID> {
+    Aluno save(Aluno aluno);
+    void flush();
+    void delete(Aluno aluno);
+
+    Optional<Aluno> findByProfessorIdAndId(UUID professorId, UUID id);
+    default Optional<Aluno> consultar(UUID id) { return findByProfessorIdAndId(professorId(), id); }
+
+    long countByProfessorIdAndStatus(UUID professorId, StatusAluno status);
+    default long contar(StatusAluno status) { return countByProfessorIdAndStatus(professorId(), status); }
+
+    Page<Aluno> findByProfessorIdAndNomeContainingIgnoreCase(UUID professorId, String nome, Pageable pagina);
+    Page<Aluno> findByProfessorIdAndNomeContainingIgnoreCaseAndStatus(UUID professorId, String nome, StatusAluno status, Pageable pagina);
 }

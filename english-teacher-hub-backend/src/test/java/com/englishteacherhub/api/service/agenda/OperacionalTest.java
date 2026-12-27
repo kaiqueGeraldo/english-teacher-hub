@@ -67,7 +67,7 @@ class OperacionalTest {
         when(banco.alunos(Set.of(id))).thenReturn(Map.of(id, aluno));
         when(banco.planejadas(anyList())).thenReturn(Set.of(planejada.getId()));
         when(historico.pendencias(instante)).thenReturn(new HistoricoRepository.Pendencias(List.of(pendente), 15));
-        when(alunos.countByStatus(StatusAluno.ATIVO)).thenReturn(2L);
+        when(alunos.contar(StatusAluno.ATIVO)).thenReturn(2L);
         var painel = new DashboardService(banco, historico, alunos).consultar(instante);
         assertEquals(new DashboardService.Resumo(4, 1, 2, 4, 15, 2, 240, 3), painel.resumoSemana());
         assertEquals(7, painel.distribuicaoSemana().size());
@@ -99,7 +99,7 @@ class OperacionalTest {
 
     @Test void inativacaoExigeRevisaoECancelaSomenteAgendadas() {
         var controle = new ControleAgenda(banco);
-        var agenda = new Agenda(1L, 5);
+        var agenda = new Agenda(java.util.UUID.randomUUID(), 5);
         var data = Calendario.hoje().plusWeeks(2);
         var fixa = regra(data, 9);
         var agendada = new Sessao(UUID.randomUUID(), id, data, fixa.getInicio(), fixa.getFim(), Estado.AGENDADA, null, null, null);

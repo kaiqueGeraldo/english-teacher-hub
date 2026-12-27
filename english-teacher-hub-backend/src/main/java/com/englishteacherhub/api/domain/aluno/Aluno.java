@@ -1,5 +1,6 @@
 package com.englishteacherhub.api.domain.aluno;
 
+import com.englishteacherhub.api.domain.DoProfessor;
 import jakarta.persistence.*;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -9,7 +10,7 @@ import lombok.NoArgsConstructor;
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Aluno {
+public class Aluno extends DoProfessor {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(nullable = false)

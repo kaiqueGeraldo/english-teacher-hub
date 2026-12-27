@@ -2,6 +2,7 @@ package com.englishteacherhub.api.service.professor;
 
 import com.englishteacherhub.api.domain.professor.Login;
 import com.englishteacherhub.api.domain.professor.ProfessorRepository;
+import com.englishteacherhub.api.domain.professor.Papel;
 import jakarta.validation.Validator;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -29,7 +30,7 @@ public class Provisionamento implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments argumentos) {
-        if (professores.existsById(1L)) {
+        if (professores.existsByPapel(Papel.ADMIN)) {
             return;
         }
 
@@ -40,5 +41,7 @@ public class Provisionamento implements ApplicationRunner {
                     + "(mínimo de 12 caracteres, máximo de 72 bytes).");
         }
         professores.provisionar(normalizado, encoder.encode(senha));
+        if (!professores.existsByPapel(Papel.ADMIN))
+            throw new IllegalStateException("Configure PROFESSOR_EMAIL distinto do e-mail do professor legado.");
     }
 }

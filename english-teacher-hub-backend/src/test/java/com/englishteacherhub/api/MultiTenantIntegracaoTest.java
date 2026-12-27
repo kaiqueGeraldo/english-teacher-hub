@@ -1,0 +1,260 @@
+package com.englishteacherhub.api;
+
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
+import org.flywaydb.core.Flyway;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.*;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = {
+        "hub.professor.email=admin@example.test",
+        "hub.professor.senha=valor-ficticio-para-testes",
+        "hub.jwt-secret=segredo-ficticio-apenas-para-testes-locais"
+})
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
+class MultiTenantIntegracaoTest {
+    static final PostgreSQLContainer BANCO = new PostgreSQLContainer("postgres:17-alpine");
+
+    @DynamicPropertySource
+    static void banco(DynamicPropertyRegistry registro) {
+        BANCO.start();
+        registro.add("spring.datasource.url", BANCO::getJdbcUrl);
+        registro.add("spring.datasource.username", BANCO::getUsername);
+        registro.add("spring.datasource.password", BANCO::getPassword);
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper mapper;
+    @Autowired JdbcTemplate jdbc;
+
+    final LocalDate domingo = LocalDate.now(ZoneId.of("America/Sao_Paulo"))
+            .with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.SUNDAY));
+    final LocalDate segunda = domingo.plusDays(1);
+    String admin;
+
+    JsonNode chamar(String token, MockHttpServletRequestBuilder request, int esperado, Object... pares) throws Exception {
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        if (pares.length > 0) {
+            var corpo = new HashMap<String, Object>();
+            for (int i = 0; i < pares.length; i += 2) corpo.put((String) pares[i], pares[i+1]);
+            request.contentType("application/json").content(mapper.writeValueAsBytes(corpo));
+        }
+        var resposta = mvc.perform(request).andExpect(status().is(esperado)).andReturn().getResponse();
+        return esperado == 204 ? mapper.nullNode() : mapper.readTree(resposta.getContentAsByteArray());
+    }
+
+    String login(String email, String senha) throws Exception {
+        var resposta = chamar(null, post("/auth/login"), 200, "email", email, "senha", senha);
+        assertFalse(resposta.toString().contains("senhaHash"));
+        assertTrue(resposta.get("professor").has("papel"));
+        return resposta.get("token").asString();
+    }
+
+    @BeforeEach void entrar() throws Exception {
+        admin = login("admin@example.test", "valor-ficticio-para-testes");
+    }
+
+    String novo(String email) throws Exception {
+        var conta = chamar(admin, post("/admin/usuarios"), 201, "nome", "Docente",
+                "email", email, "senhaTemporaria", "senha-inicial");
+        assertEquals("PROFESSOR", conta.get("papel").asString());
+        assertTrue(conta.get("precisaTrocarSenha").asBoolean());
+        return login(email, "senha-inicial");
+    }
+
+    void trocar(String token) throws Exception {
+        chamar(token, post("/auth/alterar-senha"), 204, "senhaAtual", "senha-inicial", "novaSenha", "senha-definitiva");
+    }
+
+    @Test void migraBaseLegadaSemPerderPosseOuRevisao() {
+        var config = Flyway.configure().dataSource(BANCO.getJdbcUrl(), BANCO.getUsername(), BANCO.getPassword())
+                .schemas("legado").defaultSchema("legado");
+        config.target("6").load().migrate();
+        jdbc.execute("""
+                insert into legado.professor select 1, 'legado@example.test', senha_hash
+                    from public.professor where email = 'admin@example.test';
+                update legado.agenda set revisao = 37;
+                insert into legado.grade values (gen_random_uuid(), '2019-12-29', '07:00', '21:00');
+                insert into legado.aluno (id, nome, email, nivel, objetivo, cor, status)
+                    values (gen_random_uuid(), 'Exemplo', 'exemplo@example.test', 'A1', 'Teste', '#abcdef', 'ATIVO');
+                insert into legado.recorrencia (id, aluno_id, dia_semana, inicio, fim, desde)
+                    select gen_random_uuid(), id, 1, '08:00', '09:00', '2020-01-06' from legado.aluno;
+                insert into legado.sessao (id, aluno_id, data, inicio, fim, status, recorrencia_id)
+                    select gen_random_uuid(), aluno_id, desde, inicio, fim, 'AGENDADA', id from legado.recorrencia;
+                """);
+        assertEquals(1, config.target("7").load().migrate().migrationsExecuted);
+        assertEquals(37L, jdbc.queryForObject("""
+                select a.revisao from legado.professor p
+                join legado.agenda a on a.professor_id = p.id
+                join legado.grade g on g.professor_id = p.id
+                join legado.aluno l on l.professor_id = p.id
+                join legado.recorrencia r on r.professor_id = p.id and r.aluno_id = l.id
+                join legado.sessao s on s.professor_id = p.id and s.recorrencia_id = r.id
+                where p.papel = 'PROFESSOR' and p.ativo and not p.precisa_trocar_senha
+                    and g.vigente_desde = '2019-12-29'
+                """, Long.class));
+    }
+
+    @Test void cicloDeConta() throws Exception {
+        var id = chamar(admin, get("/auth/me"), 200).get("id").asString();
+        assertEquals(0, jdbc.queryForObject("select count(*) from agenda where professor_id = ?", Integer.class, UUID.fromString(id)));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () ->
+                jdbc.update("insert into agenda (professor_id) values (?)", UUID.fromString(id)));
+        chamar(admin, get("/agenda/semana?inicio=" + domingo), 403);
+        chamar(admin, get("/alunos"), 403);
+        chamar(admin, patch("/admin/usuarios/" + id + "/status"), 409, "ativo", false);
+        var outro = chamar(admin, post("/admin/usuarios"), 201, "nome", "Gestor", "papel", "ADMIN",
+                "email", "gestor@example.test", "senhaTemporaria", "senha-inicial");
+        assertEquals("ADMIN", outro.get("papel").asString());
+        assertEquals(0, jdbc.queryForObject("select count(*) from agenda where professor_id = ?",
+                Integer.class, UUID.fromString(outro.get("id").asString())));
+        var gestor = login("gestor@example.test", "senha-inicial");
+        trocar(gestor);
+        chamar(gestor, get("/admin/usuarios"), 200);
+        chamar(gestor, get("/grades"), 403);
+        var token = novo("ciclo@example.test");
+        var conta = chamar(token, get("/auth/me"), 200);
+        var rota = "/admin/usuarios/" + conta.get("id").asString();
+        assertEquals("TROCA_SENHA_OBRIGATORIA", chamar(token, get("/alunos"), 403).get("codigo").asString());
+        chamar(token, post("/auth/alterar-senha"), 401, "senhaAtual", "incorreta", "novaSenha", "outra-senha");
+        chamar(token, post("/auth/alterar-senha"), 400, "senhaAtual", "senha-inicial", "novaSenha", "senha-inicial");
+        trocar(token);
+        chamar(token, get("/admin/usuarios"), 403);
+        var grades = chamar(token, get("/grades"), 200);
+        assertEquals(0, grades.get("revisao").asLong());
+        assertEquals("2020-01-01", grades.get("itens").get(0).get("vigenteDesde").asString());
+        assertEquals(15, grades.get("itens").get(0).get("faixas").size());
+        aluno(token);
+        var lista = chamar(admin, get("/admin/usuarios?papel=PROFESSOR&ativo=true&busca=CICLO"), 200);
+        assertEquals(1, lista.size());
+        assertEquals(1, lista.get(0).get("totalAlunos").asLong());
+        assertEquals(8, lista.get(0).size());
+        assertFalse(lista.toString().contains("senhaHash"));
+        chamar(admin, post("/admin/usuarios"), 409, "nome", "Duplicado", "email", "CICLO@example.test",
+                "senhaTemporaria", "senha-inicial");
+        chamar(admin, post(rota + "/redefinir-senha"), 204, "senhaTemporaria", "nova-temporaria");
+        assertEquals("TROCA_SENHA_OBRIGATORIA", chamar(token, get("/dashboard"), 403).get("codigo").asString());
+        var novoToken = login("ciclo@example.test", "nova-temporaria");
+        chamar(admin, patch(rota + "/status"), 204, "ativo", false);
+        chamar(novoToken, get("/auth/me"), 401);
+        chamar(token, get("/dashboard"), 401);
+        chamar(null, post("/auth/login"), 401, "email", "ciclo@example.test", "senha", "nova-temporaria");
+        chamar(admin, patch(rota + "/status"), 204, "ativo", true);
+        assertTrue(chamar(novoToken, get("/auth/me"), 200).get("precisaTrocarSenha").asBoolean());
+    }
+
+    String aluno(String token) throws Exception {
+        return chamar(token, post("/alunos"), 201, "nome", "Exemplo", "nivel", "A1", "objetivo", "Teste",
+                "email", "aluno@example.test", "cor", "#abcdef", "status", "ATIVO").get("id").asString();
+    }
+
+    String professor() throws Exception {
+        var token = novo(UUID.randomUUID() + "@example.test");
+        trocar(token);
+        return token;
+    }
+
+    String fixo(String token, String aluno, int esperado) throws Exception {
+        var resposta = chamar(token, post("/recorrencias"), esperado, "alunoId", aluno, "revisao", 0,
+                "diaSemana", 1, "desde", segunda, "inicio", "08:00", "fim", "09:00");
+        return esperado == 201 ? resposta.get("recorrencia").get("id").asString() : null;
+    }
+
+    String avulsa(String token, String aluno, int revisao, int esperado) throws Exception {
+        var resposta = chamar(token, post("/sessoes"), esperado, "alunoId", aluno, "revisao", revisao,
+                "data", segunda, "inicio", "09:00", "fim", "10:00");
+        return esperado == 201 ? resposta.get("sessao").get("ref").asString() : null;
+    }
+
+    @Test void horariosIguaisEmParalelo() throws Exception {
+        var tokens = List.of(professor(), professor());
+        var barreira = new CyclicBarrier(2);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var resultados = tokens.stream().map(token -> pool.submit(() -> {
+                var aluno = aluno(token);
+                barreira.await(10, TimeUnit.SECONDS);
+                fixo(token, aluno, 201);
+                barreira.await(10, TimeUnit.SECONDS);
+                avulsa(token, aluno, 1, 201);
+                avulsa(token, aluno, 2, 409);
+                var erro = chamar(token, post("/sessoes"), 409, "alunoId", aluno, "revisao", 2,
+                        "data", segunda, "inicio", "08:30", "fim", "09:00");
+                return erro.get("codigo").asString();
+            })).toList();
+            for (var resultado : resultados) assertEquals("SOBREPOSICAO", resultado.get(30, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test void recursosDeOutroProfessorSaoInvisiveis() throws Exception {
+        var a = professor();
+        var b = professor();
+        var aluno = aluno(a);
+        var caminho = "/alunos/" + aluno;
+        var grade = "/grades/" + chamar(a, get("/grades"), 200).get("itens").get(0).get("id").asString();
+        Object[] dados = {"nome", "Exemplo", "nivel", "A2", "objetivo", "Teste", "email", "aluno@example.test",
+                "cor", "#abcdef", "status", "ATIVO", "versao", 0};
+        chamar(a, put(caminho), 200, dados);
+        var marco = chamar(a, get(caminho + "/perfil"), 200).get("evolucoesNivel").get(0).get("id").asString();
+        var regra = fixo(a, aluno, 201);
+        var ref = avulsa(a, aluno, 1, 201);
+        chamar(a, put("/sessoes/" + ref + "/planejamento"), 200, "revisao", 2, "tema", "Teste");
+        var passada = chamar(a, post("/sessoes"), 201, "alunoId", aluno, "revisao", 3,
+                "data", segunda.minusWeeks(2), "inicio", "09:00", "fim", "10:00").get("sessao").get("ref").asString();
+        chamar(a, put("/sessoes/" + passada + "/registro"), 200, "revisao", 4, "resumo", "Teste");
+
+        for (var sufixo : List.of("", "/perfil", "/historico", "/impacto-inativacao"))
+            chamar(b, get(caminho + sufixo), 404);
+        chamar(b, put(caminho), 404, dados);
+        chamar(b, delete(caminho + "?versao=1"), 404);
+        chamar(b, delete(caminho + "/evolucoes-nivel/" + marco), 404);
+        chamar(b, put(grade), 404, "revisao", 0, "inicio", "07:00", "fim", "21:00", "faixas", List.of());
+        chamar(b, delete(grade + "?revisao=5"), 404);
+        chamar(b, get("/recorrencias?alunoId=" + aluno), 404);
+        chamar(b, get("/recorrencias?futuras=true&alunoId=" + aluno), 404);
+        fixo(b, aluno, 404);
+        avulsa(b, aluno, 0, 404);
+        chamar(b, post("/recorrencias/" + regra + "/encerramento"), 404, "revisao", 0, "efetivaEm", segunda.plusWeeks(1));
+        chamar(b, post("/recorrencias/" + regra + "/alteracoes"), 404, "revisao", 0, "efetivaEm", segunda.plusWeeks(1),
+                "diaSemana", 1, "inicio", "10:00", "fim", "11:00");
+        for (var referencia : List.of(ref, passada, "r_" + regra + "_" + segunda)) {
+            var rota = "/sessoes/" + referencia;
+            chamar(b, get(rota), 404);
+            chamar(b, post(rota + "/cancelamento"), 404, "revisao", 0);
+            chamar(b, post(rota + "/remarcacao"), 404, "revisao", 5, "data", segunda, "inicio", "10:00", "fim", "11:00");
+            chamar(b, put(rota + "/planejamento"), 404, "revisao", 0, "tema", "Teste");
+            chamar(b, put(rota + "/registro"), 404, "revisao", 0, "resumo", "Teste");
+        }
+        var idB = UUID.fromString(chamar(b, get("/auth/me"), 200).get("id").asString());
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () ->
+                jdbc.update("""
+                        insert into sessao (professor_id, id, aluno_id, data, inicio, fim, status)
+                        values (?, gen_random_uuid(), ?, ?, '10:00', '11:00', 'AGENDADA')
+                        """, idB, UUID.fromString(aluno), segunda));
+        var painel = chamar(b, get("/dashboard"), 200);
+        assertEquals(0, painel.get("resumoSemana").get("alunosAtivos").asInt());
+        assertEquals(0, painel.get("proximasAulas").size());
+        assertEquals(0, painel.get("pendenciasRegistro").size());
+        assertEquals(0, chamar(b, get("/alunos"), 200).get("total").asInt());
+        assertEquals(0, chamar(b, get("/recorrencias"), 200).get("itens").size());
+        var livres = chamar(b, get("/agenda/livres?inicio=" + domingo), 200);
+        assertEquals(0, livres.get("revisao").asLong());
+        var vaga = livres.get("dias").get(0).get("faixas").get(0);
+        assertEquals("07:00", vaga.get("inicio").asString());
+        assertEquals("11:00", vaga.get("fim").asString());
+        assertFalse(livres.toString().contains(aluno));
+        assertFalse(chamar(b, get("/agenda/semana?inicio=" + domingo), 200).toString().contains(aluno));
+        assertEquals(5, chamar(a, get("/grades"), 200).get("revisao").asLong());
+    }
+}

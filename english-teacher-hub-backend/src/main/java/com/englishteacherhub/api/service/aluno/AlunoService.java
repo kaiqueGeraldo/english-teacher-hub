@@ -3,6 +3,7 @@ package com.englishteacherhub.api.service.aluno;
 import com.englishteacherhub.api.domain.aluno.*;
 import com.englishteacherhub.api.service.agenda.ControleAgenda;
 import com.englishteacherhub.api.infra.erro.ErroApi;
+import static com.englishteacherhub.api.infra.security.ContaAtual.professorId;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -25,8 +26,8 @@ public class AlunoService {
     public Pagina listar(String nome, StatusAluno status, int page, int size) {
         var pagina = PageRequest.of(page, size, Sort.by("nome", "id"));
         var resultado = status == null
-                ? alunos.findByNomeContainingIgnoreCase(nome.strip(), pagina)
-                : alunos.findByNomeContainingIgnoreCaseAndStatus(nome.strip(), status, pagina);
+                ? alunos.findByProfessorIdAndNomeContainingIgnoreCase(professorId(), nome.strip(), pagina)
+                : alunos.findByProfessorIdAndNomeContainingIgnoreCaseAndStatus(professorId(), nome.strip(), status, pagina);
         return new Pagina(resultado.getContent(), page, size, resultado.getTotalElements());
     }
 
@@ -37,7 +38,7 @@ public class AlunoService {
     }
 
     public Aluno consultar(UUID id) {
-        return alunos.findById(id).orElseThrow(() ->
+        return alunos.consultar(id).orElseThrow(() ->
                 new ErroApi(HttpStatus.NOT_FOUND, "ALUNO_NAO_ENCONTRADO", "Aluno não encontrado."));
     }
 
@@ -72,16 +73,16 @@ public class AlunoService {
 
     @Transactional
     public void excluirEvolucao(UUID alunoId, UUID evolucaoId) {
-        if (evolucoes.excluir(alunoId, evolucaoId) == 0) {
+        if (evolucoes.excluir(professorId(), alunoId, evolucaoId) == 0) {
             throw new ErroApi(HttpStatus.NOT_FOUND, "EVOLUCAO_NAO_ENCONTRADA", "Mudança de nível não encontrada.");
         }
     }
 
     private Aluno validarVersao(UUID id, Long versao) {
+        Aluno aluno = consultar(id);
         if (versao == null) {
             throw new ErroApi(HttpStatus.BAD_REQUEST, "VERSAO_OBRIGATORIA", "Informe a versão do cadastro.");
         }
-        Aluno aluno = consultar(id);
         if (!aluno.getVersao().equals(versao)) {
             throw ErroApi.versaoDesatualizada();
         }

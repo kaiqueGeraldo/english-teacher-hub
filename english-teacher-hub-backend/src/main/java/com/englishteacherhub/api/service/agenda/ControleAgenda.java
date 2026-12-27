@@ -17,8 +17,7 @@ public class ControleAgenda {
     private final AgendaRepository banco;
 
     // A transação do chamador mantém a trava até o commit, inclusive durante o flush.
-    long iniciar(long revisao) {
-        var agenda = banco.travar();
+    long avancar(Agenda agenda, long revisao) {
         if (agenda.getRevisao() != revisao)
             throw new ErroApi(CONFLICT, "VERSAO_DESATUALIZADA", "A agenda mudou. Atualize antes de confirmar.");
         return agenda.avancar();

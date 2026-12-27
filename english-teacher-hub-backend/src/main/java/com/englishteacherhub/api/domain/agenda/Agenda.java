@@ -1,5 +1,6 @@
 package com.englishteacherhub.api.domain.agenda;
 
+import java.util.UUID;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -9,8 +10,8 @@ import lombok.*;
 @AllArgsConstructor
 public class Agenda {
     @Id
-    @Column(nullable = false)
-    private Long id;
+    @Column(name = "professor_id", nullable = false)
+    private UUID professorId;
 
     @Column(nullable = false)
     private long revisao;

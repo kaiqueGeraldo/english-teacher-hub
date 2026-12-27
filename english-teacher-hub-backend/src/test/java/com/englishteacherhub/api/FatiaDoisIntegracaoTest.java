@@ -4,6 +4,11 @@ import com.englishteacherhub.api.domain.agenda.*;
 import com.englishteacherhub.api.domain.agenda.DadosAgenda.*;
 import com.englishteacherhub.api.domain.aluno.*;
 import com.englishteacherhub.api.infra.erro.ErroApi;
+import com.englishteacherhub.api.domain.professor.Papel;
+import com.englishteacherhub.api.domain.professor.DadosConta.Identidade;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.test.web.servlet.*;
 import java.time.*;
 import java.util.*;
 import static org.springframework.http.HttpStatus.*;
@@ -17,7 +22,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
-import org.springframework.test.web.servlet.MockMvc;
 import com.englishteacherhub.api.infra.security.JwtService;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -26,12 +30,23 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(properties = {
-        "hub.professor.email=professor@example.test",
+        "hub.professor.email=admin@example.test",
         "hub.professor.senha=valor-ficticio-para-testes",
         "hub.jwt-secret=segredo-ficticio-apenas-para-testes-locais"
 })
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 class FatiaDoisIntegracaoTest {
+    static final UUID DOCENTE = UUID.randomUUID();
+
+    void prepararProfessor() {
+        jdbc.update("""
+                insert into professor (id, nome, email, senha_hash, papel)
+                select ?, 'Professor', 'professor@example.test', senha_hash, 'PROFESSOR'
+                from professor where papel = 'ADMIN' on conflict do nothing
+                """, DOCENTE);
+        jdbc.update("insert into agenda (professor_id) values (?) on conflict do nothing", DOCENTE);
+    }
+
     @Autowired MockMvc mvc;
     @Autowired JwtService jwt;
     static final PostgreSQLContainer BANCO = new PostgreSQLContainer("postgres:17-alpine");
@@ -71,7 +86,26 @@ class FatiaDoisIntegracaoTest {
         return new Disponibilidade(rev(), data, h(7), h(fim), faixas);
     }
 
+    void autenticar() {
+        var conta = new Identidade(DOCENTE, "Professor", "professor@example.test", Papel.PROFESSOR, false);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(conta, null, List.of()));
+    }
+
+    @AfterEach void limparContexto() { SecurityContextHolder.clearContext(); }
+
+    ResultActions requisicao(RequestBuilder request) throws Exception {
+        limparContexto();
+        try {
+            return mvc.perform(request);
+        } finally {
+            autenticar();
+        }
+    }
+
     @BeforeEach void preparar() {
+        prepararProfessor();
+        autenticar();
         jdbc.execute("""
                 truncate table registro_categoria, registro, planejamento, sessao, recorrencia,
                                faixa, grade, evolucao_nivel, aluno
@@ -127,7 +161,7 @@ class FatiaDoisIntegracaoTest {
         recusar("ALUNO_VINCULADO", () -> alunos.atualizar(aluno, dados("Teste", StatusAluno.PAUSADO, versao)));
         recusar("VERSAO_DESATUALIZADA", () -> alunos.atualizar(aluno, pausa(versao, previa.revisao() - 1)));
         assertEquals(previa, alunos.impacto(aluno));
-        mvc.perform(put("/alunos/" + aluno).header("Authorization", "Bearer " + jwt.emitir())
+        requisicao(put("/alunos/" + aluno).header("Authorization", "Bearer " + jwt.emitir(DOCENTE, Papel.PROFESSOR))
                 .contentType("application/json").content("""
                     {"nome":"Teste","whatsapp":"+12025550123","nivel":"A1","objetivo":"Prática",
                      "cor":"#abcdef","status":"PAUSADO","versao":%d,"encerrarVinculosFuturos":true,"revisao":%d}
@@ -174,8 +208,8 @@ class FatiaDoisIntegracaoTest {
         var futura = grades.salvar(null, grade(domingo.plusWeeks(1), 21)).grade();
         var aula = avulsa(segunda, 19, 20, false);
         long revisao = rev();
-        mvc.perform(delete("/grades/" + futura.id()).param("revisao", Long.toString(revisao))
-                .header("Authorization", "Bearer " + jwt.emitir()))
+        requisicao(delete("/grades/" + futura.id()).param("revisao", Long.toString(revisao))
+                .header("Authorization", "Bearer " + jwt.emitir(DOCENTE, Papel.PROFESSOR)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("INDISPONIVEL"))
                 .andExpect(jsonPath("$.conflitos[0].data").value(segunda.toString()))
                 .andExpect(jsonPath("$.conflitos[0].inicio").value("19:00"));
@@ -204,7 +238,7 @@ class FatiaDoisIntegracaoTest {
         assertEquals(2, falha.getConflitos().size());
         assertEquals(antes, rev());
         assertTrue(regras.listar(aluno).itens().isEmpty());
-        mvc.perform(post("/recorrencias/lote").header("Authorization", "Bearer " + jwt.emitir())
+        requisicao(post("/recorrencias/lote").header("Authorization", "Bearer " + jwt.emitir(DOCENTE, Papel.PROFESSOR))
                 .contentType("application/json").content("""
                     {"revisao":%d,"alunoId":"%s","desde":"%s","itens":[
                         {"diaSemana":3,"inicio":"19:00","fim":"20:00"},
@@ -225,8 +259,8 @@ class FatiaDoisIntegracaoTest {
         recusar("SOBREPOSICAO", () -> avulsa(segunda, 7, 9, true));
         recusar("SOBREPOSICAO", () -> avulsa(segunda, 8, 10, false));
         var erro = assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () ->
-                jdbc.update("insert into sessao(id,aluno_id,data,inicio,fim,status) values(gen_random_uuid(),?,?,'09:00','10:00','AGENDADA')",
-                        aluno, segunda));
+                jdbc.update("insert into sessao(professor_id,id,aluno_id,data,inicio,fim,status) values(?,gen_random_uuid(),?,?,'09:00','10:00','AGENDADA')",
+                        DOCENTE, aluno, segunda));
         assertEquals("23P01", ((java.sql.SQLException) erro.getMostSpecificCause()).getSQLState());
     }
 
@@ -252,6 +286,7 @@ class FatiaDoisIntegracaoTest {
         var largada = new CountDownLatch(1);
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             var respostas = List.of(8, 9).stream().map(hora -> pool.submit(() -> {
+                autenticar();
                 assertTrue(largada.await(5, TimeUnit.SECONDS));
                 try {
                     sessoes.criar(new Avulsa(revisao, aluno, segunda, h(hora), h(hora+1), false));
@@ -375,23 +410,23 @@ class FatiaDoisIntegracaoTest {
             var aula = avulsa(domingo.minusDays(6), 8, 9, false);
             sessoes.registrar(aula.ref(), registro(null));
             assertEquals(Estado.REALIZADA, sessoes.consultar(aula.ref()).sessao().status());
-            mvc.perform(delete("/alunos/" + aluno).param("versao", Long.toString(alunos.consultar(aluno).getVersao()))
-                    .header("Authorization", "Bearer " + jwt.emitir()))
+            requisicao(delete("/alunos/" + aluno).param("versao", Long.toString(alunos.consultar(aluno).getVersao()))
+                    .header("Authorization", "Bearer " + jwt.emitir(DOCENTE, Papel.PROFESSOR)))
                     .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("ALUNO_VINCULADO"));
         }
 
         @Test void rejeitaExcessoSemAlterarRevisaoEAceitaOmissao() throws Exception {
             var aula = avulsa(domingo.minusDays(6), 8, 9, false);
             var rota = "/sessoes/" + aula.ref() + "/cancelamento";
-            var bearer = "Bearer " + jwt.emitir();
+            var bearer = "Bearer " + jwt.emitir(DOCENTE, Papel.PROFESSOR);
             long antes = rev();
-            mvc.perform(post(rota).header("Authorization", bearer).contentType("application/json")
+            requisicao(post(rota).header("Authorization", bearer).contentType("application/json")
                     .content("""
                             {"revisao":%d,"motivo":"%s"}
                             """.formatted(antes, "x".repeat(301))))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.campos.motivo").exists());
             assertEquals(antes, rev());
-            mvc.perform(post(rota).header("Authorization", bearer).contentType("application/json")
+            requisicao(post(rota).header("Authorization", bearer).contentType("application/json")
                     .content("""
                             {"revisao":%d}
                             """.formatted(antes))).andExpect(status().isOk());
@@ -400,12 +435,12 @@ class FatiaDoisIntegracaoTest {
 
         @Test void historicoImediatoDeTerminaisFuturosComFiltroEPaginacao() throws Exception {
             var rota = "/alunos/" + aluno + "/historico";
-            var bearer = "Bearer " + jwt.emitir();
+            var bearer = "Bearer " + jwt.emitir(DOCENTE, Papel.PROFESSOR);
             var origem = avulsa(segunda, 8, 9, false);
             sessoes.planejar(origem.ref(), new Preparacao(rev(), "Tema", null, null));
             var destino = sessoes.remarcar(origem.ref(),
                     new Destino(rev(), segunda, h(9), h(10), false, "Mudança")).destino();
-            mvc.perform(get(rota).header("Authorization", bearer)).andExpect(status().isOk())
+            requisicao(get(rota).header("Authorization", bearer)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.total").value(1))
                     .andExpect(jsonPath("$.itens[0].status").value("REMARCADA"))
                     .andExpect(jsonPath("$.itens[0].motivo").value("Mudança"))
@@ -413,22 +448,22 @@ class FatiaDoisIntegracaoTest {
 
             sessoes.cancelar(destino.ref(), new Cancelamento(rev(), "Viagem"));
             avulsa(segunda, 10, 11, false);
-            mvc.perform(get(rota).header("Authorization", bearer).param("size", "1"))
+            requisicao(get(rota).header("Authorization", bearer).param("size", "1"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
                     .andExpect(jsonPath("$.itens[0].status").value("CANCELADA"))
                     .andExpect(jsonPath("$.itens[0].motivo").value("Viagem"))
                     .andExpect(jsonPath("$.itens[0].planejamento.tema").value("Tema"))
                     .andExpect(jsonPath("$.itens[0].remarcadaDeId").value(origem.id().toString()))
                     .andExpect(jsonPath("$.itens[0].origens[0].motivo").value("Mudança"));
-            mvc.perform(get(rota).header("Authorization", bearer).param("status", "REMARCADA"))
+            requisicao(get(rota).header("Authorization", bearer).param("status", "REMARCADA"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
                     .andExpect(jsonPath("$.itens[0].ref").value(origem.ref()));
-            mvc.perform(get(rota).header("Authorization", bearer).param("status", "CANCELADA").param("page", "1"))
+            requisicao(get(rota).header("Authorization", bearer).param("status", "CANCELADA").param("page", "1"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
                     .andExpect(jsonPath("$.itens").isEmpty());
-            mvc.perform(get(rota).header("Authorization", bearer).param("status", "AGENDADA"))
+            requisicao(get(rota).header("Authorization", bearer).param("status", "AGENDADA"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
-            mvc.perform(get("/alunos/" + aluno + "/perfil").header("Authorization", bearer))
+            requisicao(get("/alunos/" + aluno + "/perfil").header("Authorization", bearer))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.contadores.canceladas").value(1))
                     .andExpect(jsonPath("$.contadores.remarcadas").value(1))
                     .andExpect(jsonPath("$.contadores.pendentes").value(0));
@@ -548,8 +583,8 @@ class FatiaDoisIntegracaoTest {
             assertEquals(List.of(new Vaga(h(7), h(9)), new Vaga(h(10), h(11)), new Vaga(h(14), h(21))),
                     livres.dias().getFirst().faixas());
             assertFalse(livres.texto().contains("Teste"));
-            var json = mvc.perform(get("/agenda/livres").param("inicio", segunda.minusDays(1).toString())
-                    .header("Authorization", "Bearer " + jwt.emitir()))
+            var json = requisicao(get("/agenda/livres").param("inicio", segunda.minusDays(1).toString())
+                    .header("Authorization", "Bearer " + jwt.emitir(DOCENTE, Papel.PROFESSOR)))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.dias[0].faixas[0].fim").value("09:00"))
                     .andReturn().getResponse().getContentAsString();
             for (var privado : List.of("Teste", aluno.toString(), "+12025550123", "alunoId", "planejamento", "email"))

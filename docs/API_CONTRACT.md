@@ -1,21 +1,31 @@
-# Contrato aprovado • v1
+# Contrato • backend v2.0
 
-Base pública do BFF `/api`. O BFF encaminha o caminho sem o prefixo para o Spring. JSON UTF-8, UUID como string, datas YYYY-MM-DD, horas HH:mm em America/Sao_Paulo. Dia ISO 1 segunda a 7 domingo, exibição iniciando no domingo. Listas paginadas usam page a partir de 0 e size padrão 20, máximo 100. Resposta com itens, page, size e total.
+Adaptação do frontend e BFF prevista para a rodada 2. Base pública do BFF `/api`. O BFF encaminha o caminho sem o prefixo para o Spring. JSON UTF-8, UUID como string, datas YYYY-MM-DD, horas HH:mm em America/Sao_Paulo. Dia ISO 1 segunda a 7 domingo, exibição iniciando no domingo. Listas paginadas usam page a partir de 0 e size padrão 20, máximo 100. Resposta com itens, page, size e total.
 
 Rotas do BFF privadas exceto login. Mutações exigem a origem exata de `APP_ORIGIN`. Apenas no Spring, `GET /health` é público e retorna 200 quando pronto ou 503 enquanto indisponível, sem corpo. Sucesso 200, criação 201 e saída ou exclusão 204. Erros com codigo, mensagem, campos opcionais e conflitos opcionais (data, inicio, fim, motivo). 400 para formato, 401 sem autenticação, 403 origem recusada, 404 recurso ausente, 409 conflito e 422 regra de negócio inválida. Códigos de conflito incluem SOBREPOSICAO, INDISPONIVEL, VERSAO_DESATUALIZADA, PLANO_PENDENTE, EXCECAO_EXISTENTE, ALUNO_VINCULADO e ESTADO_INVALIDO.
 
 ## Identidade e alunos
 
-JWT HS256 de 24 horas, sem renovação ou revogação na v1. Cookie HttpOnly, SameSite=Lax, Secure em produção. Verificar Origin em todas as mutações.
+JWT HS256 com validade de 24 horas, sub UUID e papel. O Spring mantém o envelope de login {token, professor}, inclusive para ADMIN. A identidade contém id, nome, email, papel e precisaTrocarSenha. Cookie HttpOnly, SameSite=Lax, Secure em produção. Erros de campo em campos como mapa de strings.
 
-Login no Spring retorna `{token, professor: {id, email}}` e no BFF apenas `{id, email}`. ID do professor numérico. O BFF encerra a sessão com 204 mesmo após expiração. Erros de campo em `campos` como mapa de strings.
+Conta ausente ou inativa recebe 401. Com troca pendente, somente GET /auth/me, POST /auth/alterar-senha e POST /auth/logout são autorizados com o token. Demais usos recebem 403 TROCA_SENHA_OBRIGATORIA. Rotas de alunos, dashboard, agenda, grades, recorrências e sessões exigem PROFESSOR. /admin/** exige ADMIN. Papel incorreto recebe 403. Identificadores externos ao professor recebem 404. A identidade nunca vem do corpo ou query de domínio.
+
+| Método e caminho | Entrada e saída |
+| --- | --- |
+| POST /auth/alterar-senha | senhaAtual e novaSenha diferente → 204, libera a conta |
+| GET /admin/usuarios | papel, ativo, busca parcial por nome ou email opcionais → lista de identidades com ativo, criadoEm e totalAlunos |
+| POST /admin/usuarios | nome (até 120), email (até 254, único sem distinguir caixa), senhaTemporaria e papel opcional (padrão PROFESSOR) → 201 identidade com troca obrigatória. Email repetido gera 409 |
+| PATCH /admin/usuarios/{id}/status | ativo booleano → 204. Desativar a própria conta ou o último ADMIN ativo gera 409 |
+| POST /admin/usuarios/{id}/redefinir-senha | senhaTemporaria → 204, exige troca no próximo acesso |
+
+Senhas novas e temporárias exigem pelo menos 8 caracteres e até 72 bytes UTF-8. Novos professores recebem revisão zero e grade base com vigenteDesde=2020-01-01, segunda a sexta das 07:00 às 21:00 e intervalo das 11:00 às 12:30. ADMIN não possui agenda.
 
 Busca parcial por `nome` sem distinguir maiúsculas, ordenação por nome e id. Limites em caracteres para nome (150), email (254), whatsapp (E.164, sinal + seguido por 8 a 15 dígitos, primeiro diferente de zero), objetivo (1000) e cada observação (5000). Opcionais vazios equivalem a null.
 
 | Método e caminho | Entrada e saída |
 | --- | --- |
-| POST /auth/login | email, senha → professor com id e email. O Spring entrega token ao BFF, que define o cookie e remove o token da resposta |
-| GET /auth/user | id, email |
+| POST /auth/login | email, senha → identidade no campo professor. O Spring entrega token ao BFF, que define o cookie e remove o token da resposta |
+| GET /auth/me | Identidade |
 | POST /auth/logout | Limpar cookie mesmo se a sessão expirou |
 | GET /alunos | Query opcional `nome`, `status`, `page` e `size` → página de alunos |
 | POST /alunos | Dados de aluno → aluno com id e versao |
@@ -35,7 +45,7 @@ GET /dashboard → {hoje, revisao, resumoSemana, aulasHoje, pendenciasRegistro, 
 
 ## Agenda e acompanhamento (fatias 2 e 3)
 
-Na Fatia 2, listas retornam `{revisao, itens}`. Recursos individuais vêm junto com `revisao` na chave `grade`, `recorrencia` ou `sessao`. Alteração de fixo retorna `anterior` e `nova`, remarcação retorna `origem` e `destino`. Semana inclui `hoje` no fuso de negócio. Antes da primeira grade, `grade` é nula e os dias têm blocos vazios. Confirmar a proposta inicial com POST no domingo da semana atual. Na primeira confirmação, o servidor grava vigenteDesde=2019-12-29 para permitir avulsas retroativas dentro dos limites diários. Versões existentes permanecem inalteradas. Cada bloco sem aula dura 30 minutos. Um bloco AULA abrange a sessão inteira na chave `sessao`.
+Na Fatia 2, listas retornam `{revisao, itens}`. Recursos individuais vêm junto com `revisao` na chave `grade`, `recorrencia` ou `sessao`. Alteração de fixo retorna `anterior` e `nova`, remarcação retorna `origem` e `destino`. Semana inclui `hoje` no fuso de negócio. Para contas legadas sem grade, `grade` é nula e os dias têm blocos vazios. Confirmar a proposta inicial com POST no domingo da semana atual. Na primeira confirmação, o servidor grava vigenteDesde=2019-12-29 para permitir avulsas retroativas dentro dos limites diários. Versões existentes permanecem inalteradas. Cada bloco sem aula dura 30 minutos. Um bloco AULA abrange a sessão inteira na chave `sessao`.
 
 Consultas de agenda incluem revisao numérica. POST e PUT desta seção recebem revisao no corpo e retornam a nova revisao junto ao recurso. Após sucesso recarregar semana e perfil afetados. Em conflito manter dados digitados e oferecer atualização somente para 409 VERSAO_DESATUALIZADA. Sem reenvio automático.
 
@@ -44,7 +54,7 @@ Consultas de agenda incluem revisao numérica. POST e PUT desta seção recebem 
 | GET /agenda/semana | Query inicio com domingo → inicio, fimExclusivo, grade, dias com data e blocos ordenados |
 | GET /agenda/livres | Mesma query → inicio, faixas livres agrupadas por data e texto pronto para copiar, sem dados pessoais |
 | GET /grades | Versões ordenadas com id, vigenteDesde, inicio, fim e faixas |
-| POST /grades | vigenteDesde opcional (domingo atual por padrão), inicio, fim, faixas completas com diaSemana, inicio, fim e tipo LIVRE, INTERVALO ou BLOQUEADO → grade. Na semana atual reutiliza a versão do domingo ou cria uma sem alterar semanas anteriores. Apenas a partir da segunda versão é possível agendar um domingo futuro ainda livre |
+| POST /grades | vigenteDesde opcional (domingo atual por padrão), inicio, fim, faixas completas com diaSemana, inicio, fim e tipo LIVRE, INTERVALO ou BLOQUEADO → grade. Na semana atual reutiliza a versão do domingo ou cria uma sem alterar semanas anteriores. Com base existente é possível agendar um domingo futuro ainda livre |
 | PUT /grades/{id} | Mesmos dados. Editar só versão futura sem mudar vigenteDesde → grade |
 | DELETE /grades/{id} | Query revisao obrigatória → 204. Exclui versão futura ou do domingo atual com antecessora. Preserva histórico e base única. Sob trava, valida a disponibilidade anterior até a próxima versão exclusiva. 409 se revisão obsoleta, versão protegida ou conflito com fixo ou aula ocupante (data, início, fim e motivo). Recarregar após sucesso |
 | GET /recorrencias | Query alunoId opcional e futuras=true opcional para trazer apenas regras com ocorrência futura → itens com regras e vigências |

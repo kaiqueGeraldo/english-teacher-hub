@@ -1,5 +1,6 @@
 package com.englishteacherhub.api.domain.agenda;
 
+import com.englishteacherhub.api.domain.DoProfessor;
 import jakarta.persistence.*;
 import lombok.*;
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -10,7 +11,7 @@ import java.util.UUID;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
-public class Recorrencia {
+public class Recorrencia extends DoProfessor {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(nullable = false)
