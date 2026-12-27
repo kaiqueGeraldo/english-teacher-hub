@@ -71,7 +71,7 @@ jobs:
           [[ $(sql -c 'SELECT count(*) FROM aluno') == 0 ]]
           docker compose up -d --no-deps --force-recreate --wait api
           aguardar_professor
-          [[ $(sql -c 'SELECT count(*) FROM flyway_schema_history WHERE success') == 5 ]]
+          [[ $(sql -c 'SELECT count(*) FROM flyway_schema_history WHERE success') == 6 ]]
           [[ $(sql -c 'SELECT count(*) FROM aluno') == 0 ]]
           sql < dev/alunos.sql
           sql < dev/alunos.sql

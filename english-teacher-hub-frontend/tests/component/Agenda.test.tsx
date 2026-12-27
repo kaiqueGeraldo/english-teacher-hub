@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { ConfirmModalProvider } from "@/components/ConfirmModalProvider";
-import { cleanup, render as montar, screen } from "@testing-library/react";
+import { act, cleanup, render as montar, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Materiais } from "@/components/Acompanhamento";
 import { CopiarLivres } from "@/components/CopiarLivres";
@@ -118,7 +118,7 @@ it("edita plano da raiz com a revisão da semana", async () => {
 
 it.each(["AGENDADA", "REALIZADA"] as const)("registra ou corrige aula %s com múltiplas categorias", async status => {
   const user = userEvent.setup();
-  const sessao = { ...aula, status, registro: status === "REALIZADA" ? { resumo: "Antes", categorias: [] } : null };
+  const sessao = { ...aula, data: "2020-01-06", status, registro: status === "REALIZADA" ? { resumo: "Antes", categorias: [] } : null };
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({ revisao: 1, sessao }))
     .mockResolvedValueOnce(Response.json({ revisao: 2 }));
   vi.stubGlobal("fetch", fetch);
@@ -228,14 +228,47 @@ it("mantém contatos inválidos como texto no perfil", async () => {
   expect(screen.getByText("+12345678?text=x").closest("a")).toBeNull();
 });
 
+it("filtra cancelamentos futuros no servidor e volta à primeira página", async () => {
+  const user = userEvent.setup();
+  const cancelada = { ...aula, data: "2099-01-05", status: "CANCELADA", motivo: "Viagem" };
+  const consulta = vi.fn()
+    .mockResolvedValueOnce(Response.json({ aluno: { nome: "Teste", nivel: "A1" }, evolucoesNivel: [],
+      contadores: { realizadas: 0, pendentes: 10, canceladas: 1, remarcadas: 0 },
+      recorrencias: [], ultimasDificuldades: [] }))
+    .mockResolvedValueOnce(Response.json({ page: 0, size: 10, total: 11, itens: [cancelada] }))
+    .mockResolvedValueOnce(Response.json({ page: 1, size: 10, total: 11, itens: [aula] }))
+    .mockResolvedValueOnce(Response.json({ page: 0, size: 10, total: 1, itens: [cancelada] }))
+    .mockResolvedValueOnce(Response.json({ page: 0, size: 10, total: 0, itens: [] }))
+    .mockResolvedValueOnce(Response.json({ page: 0, size: 10, total: 11, itens: [cancelada] }));
+  vi.stubGlobal("fetch", consulta);
+  render(<PerfilAluno id="a" />);
+  expect(await screen.findByText(/05\/01\/2099/)).toBeTruthy();
+  expect(screen.getByText("Canceladas", { selector: "dt" }).nextElementSibling?.textContent).toBe("1");
+  await user.click(screen.getByText("Próxima"));
+  expect(await screen.findByText("Pendente")).toBeTruthy();
+  const filtro = screen.getByRole("button", { name: "Canceladas" });
+  await user.click(filtro);
+  expect(await screen.findByText("Motivo · Viagem")).toBeTruthy();
+  expect(screen.getByText("Cancelada").classList.contains("CANCELADA")).toBe(true);
+  expect(filtro.getAttribute("aria-pressed")).toBe("true");
+  expect(consulta.mock.calls[3][0]).toBe("/api/alunos/a/historico?page=0&size=10&status=CANCELADA");
+  expect(screen.queryByText("Próxima")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Remarcadas" }));
+  expect(await screen.findByText("Nenhuma aula com esse status.")).toBeTruthy();
+  expect(screen.queryByText("Motivo · Viagem")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Todas" }));
+  expect(await screen.findByText("Cancelada")).toBeTruthy();
+  expect(consulta.mock.calls[5][0]).toBe("/api/alunos/a/historico?page=0&size=10");
+});
+
 it("mostra plano, reforços e pagina o histórico", async () => {
   const user = userEvent.setup();
   vi.stubGlobal("fetch", vi.fn()
-    .mockResolvedValueOnce(Response.json({ aluno: { nome: "Teste", nivel: "A1", email: "a+b@example.invalid", whatsapp: "+12025550123" }, evolucoesNivel: [], contadores: { realizadas: 2, pendentes: 1, remarcadas: 0 }, recorrencias: [],
+    .mockResolvedValueOnce(Response.json({ aluno: { nome: "Teste", nivel: "A1", email: "a+b@example.invalid", whatsapp: "+12025550123" }, evolucoesNivel: [], contadores: { realizadas: 2, pendentes: 1, canceladas: 1, remarcadas: 0 }, recorrencias: [],
       proximaAula: { ...aula, planejamento: { tema: "Conversação" } },
       ultimasDificuldades: [{ data, dificuldades: "Pretérito", categorias: ["Grammar"] }] }))
     .mockResolvedValueOnce(Response.json({ page: 0, size: 1, total: 2, itens: [aula] }))
-    .mockResolvedValueOnce(Response.json({ page: 1, size: 1, total: 2, itens: [{ ...aula, status: "CANCELADA" }] })));
+    .mockResolvedValueOnce(Response.json({ page: 1, size: 1, total: 2, itens: [{ ...aula, status: "CANCELADA", motivo: "Viagem" }] })));
   render(<PerfilAluno id="a" />);
   expect(await screen.findByRole("link", { name: /a\+b@example.invalid/ }).then(a => a.getAttribute("href")))
     .toBe("mailto:a%2Bb@example.invalid");
@@ -246,6 +279,7 @@ it("mostra plano, reforços e pagina o histórico", async () => {
   expect(screen.getByText("Pendente")).toBeTruthy();
   await user.click(screen.getByText("Próxima"));
   expect(await screen.findByText("Cancelada")).toBeTruthy();
+  expect(screen.getByText("Motivo · Viagem")).toBeTruthy();
 });
 
 it("abre o perfil e a aula pela lista de preparação do início", async () => {
@@ -370,4 +404,75 @@ it("abre a versão atual mesmo ao navegar em uma semana futura", async () => {
   expect(consultar.mock.calls[4][1].method).toBe("POST");
   expect(JSON.parse(consultar.mock.calls[4][1].body)).toEqual({ ...grade, revisao: 1 });
   expect(await screen.findByRole("alert")).toBeTruthy();
+});
+
+it.each(["SOBREPOSICAO", "FORA_DA_GRADE", "INDISPONIVEL"])("mantém os dados sem propor atualização em %s", async codigo => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ codigo, mensagem: "Conflito" }, { status: 409 })));
+  render(<EditorAgenda op={{ ...nova, fixa: codigo === "INDISPONIVEL" }} painel={painel} fechar={vi.fn()} atualizar={vi.fn()} />);
+  await user.selectOptions(screen.getByLabelText("Aluno"), "a");
+  await user.click(screen.getByText("Salvar"));
+  expect(await screen.findByText(/Nada foi salvo/)).toBeTruthy();
+  expect(screen.queryByText(/Atualizar agenda/)).toBeNull();
+  expect(screen.getByLabelText<HTMLSelectElement>("Aluno").value).toBe("a");
+});
+
+it("encadeia limites, mantém meia hora e reconhece dias úteis iguais", async () => {
+  const user = userEvent.setup();
+  render(<EditorAgenda op={{ tipo: "grade", grade }} painel={painel} fechar={vi.fn()} atualizar={vi.fn()} />);
+  const aplicar = screen.getByText(/Aplicar este dia/);
+  const inicio = screen.getAllByLabelText<HTMLSelectElement>("Início");
+  const fim = screen.getAllByLabelText<HTMLSelectElement>("Fim");
+  expect(aplicar.getAttribute("aria-pressed")).toBe("true");
+  await user.selectOptions(fim[2], "14:00");
+  expect(inicio[3].value).toBe("14:00");
+  expect(aplicar.getAttribute("aria-pressed")).toBe("false");
+  await user.selectOptions(inicio[2], "13:30");
+  expect(fim[1].value).toBe("13:30");
+  for (const h of ["07:00", "14:00"]) {
+    expect(Array.from(inicio[2].options).find(o => o.value === h)?.disabled).toBe(true);
+  }
+  await user.click(aplicar);
+  expect(aplicar.getAttribute("aria-pressed")).toBe("true");
+  await user.selectOptions(screen.getByLabelText("Dia da semana"), "5");
+  expect(fim[1].value).toBe("13:30");
+  await user.selectOptions(screen.getAllByLabelText("Estado")[1], "LIVRE");
+  expect(aplicar.getAttribute("aria-pressed")).toBe("false");
+});
+
+it("libera o registro às 08:00 de São Paulo com o drawer aberto", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-27T10:59:59Z"));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ revisao: 1, sessao: aula })));
+    render(<EditorAgenda op={{ tipo: "aula", aula, modo: "registrar" }} painel={painel} fechar={vi.fn()} atualizar={vi.fn()} />);
+    expect(screen.getByText<HTMLButtonElement>("Aula ainda não iniciada").disabled).toBe(true);
+    expect(screen.getByText(/Disponível a partir das 08:00 de 27\/12/)).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(screen.getByText<HTMLButtonElement>("Concluir aula").disabled).toBe(false);
+  } finally { vi.useRealTimers(); }
+});
+
+it.each(["cancelamento", "remarcacao"])("mostra a origem e envia motivo de %s", async acao => {
+  const user = userEvent.setup();
+  const sessao = { ...aula, planejamento: { tema: "Teste" }, remarcacoesCount: 1,
+    origens: [{ ...aula, motivo: "Anterior" }] };
+  const enviar = vi.fn().mockResolvedValueOnce(Response.json({ revisao: 1, sessao }))
+    .mockResolvedValueOnce(Response.json({ revisao: 2 }));
+  vi.stubGlobal("fetch", enviar);
+  render(<EditorAgenda op={{ tipo: "aula", aula }} painel={painel} fechar={vi.fn()} atualizar={vi.fn()} />);
+  await user.click(await screen.findByText(/Remarcada de/));
+  expect(screen.getByText("Motivo · Anterior")).toBeTruthy();
+  const cancelar = acao === "cancelamento";
+  await user.click(screen.getByText(cancelar ? "Cancelar aula" : "Remarcar"));
+  if (cancelar) expect(screen.getByText(/possui planejamento salvo/)).toBeTruthy();
+  else await user.selectOptions(screen.getByLabelText("Início"), "10:00");
+  const campo = screen.getByLabelText<HTMLTextAreaElement>("Motivo (opcional)");
+  expect(campo.maxLength).toBe(300);
+  await user.type(campo, "Teste");
+  expect(screen.getByText("5/300")).toBeTruthy();
+  await user.click(screen.getByText(cancelar ? "Revisar cancelamento" : "Salvar"));
+  if (cancelar) await user.click(screen.getByText("Confirmar cancelamento"));
+  expect(enviar.mock.calls[1][0]).toBe("/api/sessoes/r_teste/" + acao);
+  expect(JSON.parse(enviar.mock.calls[1][1].body).motivo).toBe("Teste");
 });

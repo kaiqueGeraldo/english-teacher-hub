@@ -1,6 +1,6 @@
 # Plano de execução
 
-Fatias 1 a 3 validadas localmente. Polimento autorizado. Aguardar aceite antes da auditoria profunda.
+Auditoria profunda concluída pelo responsável com 61/61 testes em PostgreSQL 17. Ajustes finais da v1.0 aprovados em testes unitários, MVC e de componentes. Integração com V6 pendente.
 
 JWT de 24 horas. Apenas avulsas e remarcações pontuais podem ocupar INTERVALO ou BLOQUEADO com confirmação explícita e `permitirForaDaGrade: true`. Recorrências exigem LIVRE. Nunca permitir sobreposição. Remarcação para hoje ou dia posterior, inclusive em horário já passado hoje, com destino diferente da origem.
 
@@ -120,6 +120,22 @@ Na execução local do responsável, os cinco testes de FatiaUmIntegracaoTest pa
 - Node 24.18.0. Passaram lint, typecheck, os 50 testes Vitest e o build de produção. Foram reproduzidas e corrigidas falhas no logout sem configuração do backend e na conversão de entradas inválidas em links.
 - As leituras filtram vigências e limitam o carregamento da próxima aula. O histórico usa contagem por janela e consulta de contagem separada quando uma página posterior à primeira está vazia. A contagem exata ainda depende do volume histórico. Sem cache ou alterações em V1 a V5.
 - Por solicitação do responsável, Docker e Testcontainers não foram executados. Os 25 testes de integração foram compilados. Permanecem sem confirmação em PostgreSQL o rollback após falha no segundo item do lote, a concorrência, os efeitos das escritas, as consultas modificadas e a validação do esquema pelo Hibernate. Playwright integrado e medição de desempenho também ficaram pendentes.
+
+## Fechamento da v1.0 em 27/12/2026
+
+- O responsável confirmou 61/61 testes da auditoria anterior com PostgreSQL 17. O cenário manual 5.3 motivou a correção da primeira grade. A confirmação inicial e a carga de demonstração adotam 29/12/2019, domingo exigido pela V2. Bases existentes mantêm suas vigências. As alterações posteriores continuam limitadas ao domingo atual e aos futuros.
+- A exclusão de aluno já verifica qualquer sessão ou recorrência sob a trava da agenda. O novo cenário integrado cria e registra uma avulsa na semana anterior e exige 409 na exclusão.
+- Conferência estática das entidades e migrations V1 a V6. Permanecem os mapeamentos de professor, agenda e aluno (V1), grade, faixa, recorrência e oito campos originais de sessão (V2), planejamento, registro e categorias (V3), vigência de recorrência (V4) e evolução de nível (V5). A única coluna nova é sessao.motivo, String anulável com comprimento 300 em JPA e VARCHAR(300) anulável na V6. V1 a V5 intactas. CI exige seis migrations.
+- O histórico paginado e a consulta recursiva em lote recuperam os motivos sem consulta por aula. A semana e o dashboard não expõem esses textos. O custo da cadeia continua proporcional ao total de origens visitadas.
+- JDK 21 restrito à sessão. Maven offline com package e as oito classes unitárias e MVC da auditoria aprovou 38/38 e gerou o JAR. Compilados três novos testes de integração para retroatividade, exclusão, limite, omissão, normalização, persistência, histórico e cadeia.
+- Frontend aprovado em npm run lint, npm run typecheck, npm test (57/57) e npm run build. Cobertura de conflitos, encadeamento e igualdade dos dias úteis, início da aula em São Paulo, aviso de planejamento e motivos. git diff --check sem erros.
+- Por solicitação do responsável, sem Docker ou Testcontainers nesta sessão. Aplicação da V6, Hibernate validate, testes em PostgreSQL 17 e repetição do roteiro integrado no navegador continuam pendentes.
+
+## Visibilidade no histórico do aluno
+
+- O responsável confirmou 54/54 cenários manuais da rodada anterior. Agora o histórico e os quatro contadores incluem sessões terminais futuras. O filtro status antecede a paginação e também vale para a contagem de páginas vazias. A consulta de contadores mantém uma única agregação. V1 a V6 preservadas.
+- JDK 21 isolado, Maven offline com package e as oito classes unitárias e MVC da auditoria. JAR gerado e 39/39 aprovados. Frontend aprovado em lint, typecheck, Vitest (58/58) e build. git diff --check sem erros.
+- Compilado o cenário integrado de remarcação e cancelamento futuros com plano, motivos, referências, filtros, paginação e contadores. Sem Docker ou Testcontainers por solicitação do responsável. A consulta atualizada em PostgreSQL e o fluxo integrado no navegador permanecem sem execução nesta rodada.
 
 ## Verificação de entrega
 

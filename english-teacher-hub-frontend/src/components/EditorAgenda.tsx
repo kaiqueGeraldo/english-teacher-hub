@@ -1,3 +1,5 @@
+import { CampoTexto } from "./CampoTexto";
+import { useRelogioSP } from "@/hooks/useRelogioSP";
 import { useSaida } from "@/hooks/useSaida";
 import { Drawer, Modal } from "./Modal";
 import { useConfirm } from "./ConfirmModalProvider";
@@ -52,7 +54,7 @@ export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props)
     consultarAula(ref, controle.signal).then(res => {
       if (controle.signal.aborted) return;
       if (res.revisao !== semana.revisao) {
-        setErro(new ErroApi("VERSAO_DESATUALIZADA", "A aula mudou. Atualize a agenda."));
+        setErro(new ErroApi("VERSAO_DESATUALIZADA", "A aula mudou. Feche e atualize a agenda."));
       } else if (res.sessao.status !== aula?.status) {
         setErro(new ErroApi("VERSAO_DESATUALIZADA", "O estado da aula mudou. Feche e abra novamente a aula."));
       } else setLeitura(res);
@@ -63,6 +65,9 @@ export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props)
   }, [ref, aula?.status, semana.revisao]);
   const acompanhamento = modo === "planejar" || modo === "registrar";
   const agendada = (detalhe ?? aula)?.status === "AGENDADA";
+  const { hoje, horaAtual } = useRelogioSP();
+  const futura = modo === "registrar" && agendada && aula &&
+    (aula.data > hoje || (aula.data === hoje && aula.inicio > horaAtual));
   const pontual = modo === "remarcar" || modo === "avulsa";
   const primeiro = { ...horario, diaSemana: dia };
   const horarios = [primeiro, ...extras];
@@ -83,6 +88,7 @@ export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props)
 
   function pedido(form: FormData): Pedido {
     const campo = (nome: string) => String(form.get(nome) ?? "").trim();
+    const motivo = campo("motivo") || undefined;
     const destino = { ...horario, data, permitirForaDaGrade: !!excecao && permitir };
     switch (modo) {
       case "planejar": return { rota: `sessoes/${aula!.ref}/planejamento`, dados: {
@@ -100,8 +106,8 @@ export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props)
       case "fixa": return { rota: "recorrencias/lote", dados: {
         alunoId, itens: horarios, desde: data, ateExclusivo: ate ? deslocar(ate, 1) : null,
       } };
-      case "cancelar": return { rota: `sessoes/${aula!.ref}/cancelamento`, dados: {} };
-      case "remarcar": return { rota: `sessoes/${aula!.ref}/remarcacao`, dados: destino };
+      case "cancelar": return { rota: `sessoes/${aula!.ref}/cancelamento`, dados: { motivo } };
+      case "remarcar": return { rota: `sessoes/${aula!.ref}/remarcacao`, dados: { ...destino, motivo } };
       case "alterar": return { rota: `recorrencias/${regra!.id}/alteracoes`,
         dados: { ...horario, diaSemana: dia, efetivaEm: corte } };
       case "encerrar": return { rota: `recorrencias/${regra!.id}/encerramento`, dados: { efetivaEm: corte } };
@@ -122,7 +128,7 @@ export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props)
 
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (ocupado || antigo || aguardando || saindo) return;
+    if (ocupado || antigo || futura || aguardando || saindo) return;
     const requisicao = pedido(new FormData(e.currentTarget));
     if (modo === "cancelar" || modo === "encerrar") {
       const cancelar = modo === "cancelar";
@@ -152,7 +158,7 @@ export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props)
       setRevisado(true);
       setErro(undefined);
       setPermitir(false);
-    } else setErro(new ErroApi("VERSAO_DESATUALIZADA", "Falha ao atualizar. Tente novamente."));
+    } else setErro(new ErroApi("VERSAO_DESATUALIZADA", "Falha ao atualizar. Feche e atualize a agenda."));
     setOcupado(false);
   }
 
@@ -188,8 +194,7 @@ export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props)
         </>}
         {detalhe && <Acompanhamento aula={detalhe} modo={modo} />}
         {acompanhamento && !detalhe && !erro && <p role="status">Carregando aula…</p>}
-        {acompanhamento && modo === "registrar" && agendada &&
-          <p className="muted">Disponível a partir do início da aula, no horário de São Paulo.</p>}
+        {futura && <p className="muted">Disponível a partir das {aula.inicio} de {brasileira(aula.data).slice(0, 5)} (São Paulo).</p>}
         {op.tipo === "nova" && <>
           <div className="acoes">{escolha("avulsa", "Avulsa")}{escolha("fixa", "Toda semana")}</div>
           <label>Aluno<select value={alunoId} required onChange={e => { limpar(); setAluno(e.target.value); }}>
@@ -233,10 +238,15 @@ export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props)
           }}>+ Adicionar dia e horário</button>
         </>}
         {modo === "cancelar" && <p>O horário será liberado apenas nesta data.</p>}
+        {modo === "cancelar" && detalhe?.planejamento &&
+          <p role="status">Esta aula possui planejamento salvo. Se quiser mover para outro horário mantendo o plano, use Remarcar.</p>}
+        {(modo === "cancelar" || modo === "remarcar") &&
+          <CampoTexto key={modo} titulo="Motivo (opcional)" nome="motivo" />}
         {modo === "encerrar" && <p>As aulas deste fixo deixam de ser geradas a partir da data escolhida.</p>}
         {erro && <div role="alert">{erro.message}
           {erro.conflitos?.map((c, i) => <p key={i}>{brasileira(c.data)} · {c.inicio} – {c.fim}</p>)}
-          {(erro.status === 409 || antigo) && <button type="button" className="neutro" onClick={revisar}>
+          {!antigo && (erro.status === 409 || (modo === "fixa" && erro.status === 422)) && <p>Nada foi salvo. Confira os dados e tente novamente.</p>}
+          {erro.status === 409 && antigo && <button type="button" className="neutro" onClick={revisar}>
             Atualizar agenda sem perder os dados</button>}
         </div>}
         {excecao && <label className="flex items-center"><input className="w-auto" type="checkbox" required
@@ -244,9 +254,9 @@ export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props)
           Confirmo o uso de intervalo ou horário bloqueado só para esta aula.</label>}
         {revisado && <p role="status">Agenda atualizada. Confira os dados antes de confirmar novamente.</p>}
         <button className={modo === "cancelar" || modo === "encerrar" ? "perigo" : "primario"}
-          disabled={antigo || aguardando || (acompanhamento && (!detalhe || (modo === "planejar" && !agendada))) || (excecao && !permitir)} type="submit">
+          disabled={antigo || !!futura || aguardando || (acompanhamento && (!detalhe || (modo === "planejar" && !agendada))) || (excecao && !permitir)} type="submit">
           {modo === "planejar" ? "Salvar planejamento" : modo === "registrar" ?
-            (agendada ? "Concluir aula" : "Salvar correção") : modo === "cancelar" ? "Revisar cancelamento" : modo === "encerrar" ? "Revisar encerramento" : "Salvar"}
+            (futura ? "Aula ainda não iniciada" : agendada ? "Concluir aula" : "Salvar correção") : modo === "cancelar" ? "Revisar cancelamento" : modo === "encerrar" ? "Revisar encerramento" : "Salvar"}
         </button>
       </fieldset>
     </form>

@@ -23,7 +23,7 @@ public class SessaoService {
 
     static Sessao projetar(Recorrencia regra, LocalDate data) {
         return new Sessao(null, regra.getAlunoId(), data, regra.getInicio(), regra.getFim(),
-                Estado.AGENDADA, regra.getId(), null);
+                Estado.AGENDADA, regra.getId(), null, null);
     }
 
     static List<Sessao> ocupantes(LocalDate data, List<Recorrencia> regras, List<Sessao> sessoes) {
@@ -50,7 +50,7 @@ public class SessaoService {
         regras.stream().filter(r -> primeira(r, inicio, fim) != null).forEach(r -> ids.add(r.getAlunoId()));
         sessoes.forEach(s -> ids.add(s.getAlunoId()));
         var alunos = banco.alunos(ids);
-        var origens = historicos.origens(sessoes);
+        var origens = historicos.origensResumidas(sessoes);
         var planejadas = banco.planejadas(sessoes);
         var instante = agora();
         var dias = new ArrayList<Dia>();
@@ -87,7 +87,7 @@ public class SessaoService {
                 aula.getData(), aula.getInicio(), aula.getFim(), aula.getStatus(),
                 aula.getRecorrenciaId(), aula.getRemarcadaDeId(), destino,
                 plano == null ? null : plano.dados(), registro == null ? null : registro.dados(),
-                planejada || plano != null, pendente, origens.size(), origens);
+                planejada || plano != null, pendente, origens.size(), origens, aula.getMotivo());
     }
 
     private Sessao resolver(String ref) {
@@ -147,16 +147,16 @@ public class SessaoService {
         controle.ativo(dados.alunoId());
         validarDestino(dados.data(), dados.inicio(), dados.fim(), dados.permitirForaDaGrade(), null);
         var aula = new Sessao(null, dados.alunoId(), dados.data(), dados.inicio(), dados.fim(),
-                Estado.AGENDADA, null, null);
+                Estado.AGENDADA, null, null, null);
         banco.inserir(aula);
         return new Detalhe(revisao, resumo(aula, null));
     }
 
     @Transactional
-    public Detalhe cancelar(String ref, Revisao dados) {
+    public Detalhe cancelar(String ref, Cancelamento dados) {
         long revisao = controle.iniciar(dados.revisao());
         var aula = agendada(ref);
-        aula.cancelar();
+        aula.cancelar(opcional(dados.motivo()));
         if (aula.getId() == null) banco.inserir(aula);
         return new Detalhe(revisao, resumo(aula, null));
     }
@@ -167,12 +167,12 @@ public class SessaoService {
         var origem = agendada(ref);
         controle.ativo(origem.getAlunoId());
         validarDestino(dados.data(), dados.inicio(), dados.fim(), dados.permitirForaDaGrade(), origem);
-        origem.remarcar();
+        origem.remarcar(opcional(dados.motivo()));
         if (origem.getId() == null) banco.inserir(origem);
         // Libera o intervalo antes do INSERT, inclusive ao deslocar meia hora no mesmo dia.
         banco.sincronizar();
         var destino = new Sessao(null, origem.getAlunoId(), dados.data(), dados.inicio(), dados.fim(),
-                Estado.AGENDADA, null, origem.getId());
+                Estado.AGENDADA, null, origem.getId(), null);
         banco.inserir(destino);
         var plano = banco.obter(Planejamento.class, origem.getId());
         if (plano != null) {

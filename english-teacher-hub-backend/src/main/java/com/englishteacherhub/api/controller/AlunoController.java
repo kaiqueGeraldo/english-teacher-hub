@@ -3,6 +3,7 @@ package com.englishteacherhub.api.controller;
 import com.englishteacherhub.api.domain.aluno.*;
 import com.englishteacherhub.api.service.aluno.AlunoService;
 import com.englishteacherhub.api.domain.agenda.DadosAgenda.*;
+import com.englishteacherhub.api.domain.agenda.Estado;
 import com.englishteacherhub.api.service.agenda.PerfilService;
 import com.englishteacherhub.api.service.agenda.ControleAgenda.Impacto;
 import jakarta.validation.Valid;
@@ -28,8 +29,9 @@ public class AlunoController {
 
     @GetMapping("/{id}/historico")
     public Historico historico(@PathVariable UUID id, @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return perfis.historico(id, page, size);
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(required = false) Estado status) {
+        return perfis.historico(id, page, size, status);
     }
 
     @GetMapping

@@ -17,6 +17,11 @@ import type { Detalhe, Historico, Perfil } from "@/types/agenda";
 
 const estados = { AGENDADA: "Pendente", REALIZADA: "Realizada", CANCELADA: "Cancelada", REMARCADA: "Remarcada" };
 
+const filtros = [
+  [undefined, "Todas"], ["REALIZADA", "Realizadas"], ["AGENDADA", "Pendentes"],
+  ["CANCELADA", "Canceladas"], ["REMARCADA", "Remarcadas"],
+] as const;
+
 function Categorias({ itens }: { itens: string[] }) {
   return <div className="acoes">{itens.map(c => <span key={c} className={"chip " + c}>{c}</span>)}</div>;
 }
@@ -26,13 +31,15 @@ function AbrirAula({ aula, texto }: { aula: Detalhe; texto: string }) {
     {texto} →</Link>;
 }
 
-function AulaPassada({ aula }: { aula: Detalhe }) {
+function AulaHistorico({ aula }: { aula: Detalhe }) {
   const { registro } = aula;
   return <article className="lista p-5 space-y-2 whitespace-pre-wrap">
     <div className="acoes">
       <strong>{brasileira(aula.data)} · {aula.inicio} – {aula.fim}</strong>
       <span className={"status " + aula.status}>{estados[aula.status]}</span>
     </div>
+    {aula.motivo && (aula.status === "CANCELADA" || aula.status === "REMARCADA") &&
+      <p className="muted text-sm wrap-anywhere">Motivo · {aula.motivo}</p>}
     <Origens aula={aula} />
     <VerPlano plano={aula.planejamento} />
     {registro && <>
@@ -67,8 +74,9 @@ function Resumo({ dados, editar }: { dados: Perfil; editar: () => void }) {
             <Mail size={17} />{aluno.email}</a> : <span>{aluno.email}</span>)}
       </div>
       <p className="whitespace-pre-wrap"><strong>Objetivo</strong> · {aluno.objetivo}</p>
-      <dl className="cartao grid grid-cols-3 text-center">
-        {Object.entries({ Realizadas: contadores.realizadas, Pendentes: contadores.pendentes, Remarcadas: contadores.remarcadas })
+      <dl className="cartao grid grid-cols-2 gap-y-3 sm:grid-cols-4 text-center">
+        {Object.entries({ Realizadas: contadores.realizadas, Pendentes: contadores.pendentes,
+          Canceladas: contadores.canceladas, Remarcadas: contadores.remarcadas })
           .map(([titulo, total]) => <div key={titulo} className="flex flex-col-reverse">
             <dt className="text-xs">{titulo}</dt><dd className="text-xl font-semibold">{total}</dd></div>)}
       </dl>
@@ -160,6 +168,7 @@ export function PerfilAluno({ id }: { id: string }) {
   const [editando, editar] = useState(false);
   const [versao, atualizar] = useState(0);
   const [page, mudar] = useState(0);
+  const [status, filtrar] = useState<Detalhe["status"]>();
   const [erro, falhar] = useState("");
   useEffect(() => {
     const controle = new AbortController();
@@ -170,13 +179,13 @@ export function PerfilAluno({ id }: { id: string }) {
   }, [id, versao]);
   useEffect(() => {
     const controle = new AbortController();
-    historico(id, page, controle.signal).then(p => {
+    historico(id, page, controle.signal, status).then(p => {
       if (!controle.signal.aborted) mostrar(p);
     }).catch(e => {
       if (!controle.signal.aborted) falhar(mensagem(e));
     });
     return () => controle.abort();
-  }, [id, page]);
+  }, [id, page, status]);
   return <div className="perfil space-y-5">
     <Link href="/alunos" className="contato"><CircleArrowLeft size={19} />Alunos</Link>
     {toast}
@@ -195,9 +204,19 @@ export function PerfilAluno({ id }: { id: string }) {
       atualizar(v => v + 1);
     }} />}
     <h2>Histórico de aulas</h2>
+    <div className="acoes" role="group" aria-label="Filtrar histórico">
+      {filtros.map(([valor, titulo]) =>
+        <button key={titulo} type="button" className="chip" aria-pressed={status === valor}
+          onClick={() => {
+            if (valor === status) return;
+            mostrar(undefined);
+            mudar(0);
+            filtrar(valor);
+          }}>{titulo}</button>)}
+    </div>
     {pagina?.page === page ? <>
-      {!pagina.total && <p>Nenhuma aula anterior.</p>}
-      {pagina.itens.map(a => <AulaPassada key={a.ref} aula={a} />)}
+      {!pagina.total && <p>{status ? "Nenhuma aula com esse status." : "Nenhuma aula no histórico."}</p>}
+      {pagina.itens.map(a => <AulaHistorico key={a.ref} aula={a} />)}
       {pagina.total > pagina.size && <div className="acoes">
         <button className="neutro" disabled={!page} onClick={() => mudar(page - 1)}>Anterior</button>
         <span>{page + 1} de {Math.ceil(pagina.total / pagina.size)}</span>

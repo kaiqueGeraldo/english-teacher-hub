@@ -1,21 +1,11 @@
-import { useEffect, useState } from "react";
-import { brasileira, hojeSP, dias, horas, indice, umaHora } from "@/lib/datas";
+import { useRelogioSP } from "@/hooks/useRelogioSP";
+import { brasileira, dias, horas, indice, umaHora } from "@/lib/datas";
 import type { Operacao, Semana } from "@/types/agenda";
-
-const relogio = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-});
 
 const estados = { BLOQUEADO: "Bloqueado", LIVRE: "Livre", INTERVALO: "Intervalo" };
 
 export function QuadroSemana({ semana, abrir }: { semana: Semana; abrir: (op: Operacao) => void }) {
-  const [agora, atualizar] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => atualizar(new Date()), 15000);
-    return () => clearInterval(timer);
-  }, []);
-  const hoje = hojeSP(agora);
-  const horaAtual = relogio.format(agora);
+  const { hoje, horaAtual } = useRelogioSP();
   if (!semana.grade) return null;
   const inicio = indice(semana.grade.inicio);
   const linhas = horas.slice(inicio, indice(semana.grade.fim));

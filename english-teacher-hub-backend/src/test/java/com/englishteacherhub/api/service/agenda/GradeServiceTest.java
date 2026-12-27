@@ -28,6 +28,13 @@ class GradeServiceTest {
                 new Faixa(null, id, 1, oito, nove, Tipo.LIVRE)));
     }
 
+    @Test void primeiraGradeCobreSemanasAnteriores() {
+        when(banco.grades()).thenReturn(List.of());
+        var salva = service.salvar(null, new Disponibilidade(3L, null, oito, nove, List.of()));
+        assertEquals(LocalDate.of(2019, 12, 29), salva.grade().vigenteDesde());
+        verify(banco).sessoes(salva.grade().vigenteDesde(), null);
+    }
+
     @Test void reaproveitaDomingoAtual() {
         var salva = service.salvar(null, new Disponibilidade(3L, null, oito, nove.plusHours(1), List.of()));
         assertEquals(base.getId(), salva.grade().id());
@@ -66,7 +73,7 @@ class GradeServiceTest {
 
     @Test void protegeAvulsa() {
         when(banco.sessoes(desde, null)).thenReturn(List.of(new Sessao(UUID.randomUUID(), UUID.randomUUID(),
-                desde.plusDays(1), oito, nove, Estado.AGENDADA, null, null)));
+                desde.plusDays(1), oito, nove, Estado.AGENDADA, null, null, null)));
         verificarConflito();
     }
 

@@ -1,6 +1,6 @@
 import { useConfirm } from "./ConfirmModalProvider";
 import { useState } from "react";
-import { brasileira, deslocar, dias, horas, umaHora } from "@/lib/datas";
+import { brasileira, deslocar, dias, horas, indice, umaHora } from "@/lib/datas";
 import type { Faixa, Grade, Horario, Tipo } from "@/types/agenda";
 
 export function proposta(vigenteDesde: string): Grade {
@@ -12,11 +12,14 @@ export function proposta(vigenteDesde: string): Grade {
   return { vigenteDesde, inicio: "07:00", fim: "21:00", faixas };
 }
 
-export function Horas({ valor, mudar, aula = false }: { aula?: boolean; valor: Horario; mudar: (v: Horario) => void }) {
+export function Horas({ valor, mudar, aula = false, minimo = "00:00", maximo = "23:30" }: {
+  minimo?: string; maximo?: string; aula?: boolean; valor: Horario; mudar: (v: Horario) => void }) {
   return <div className="par">
     {(["inicio", "fim"] as const).map(campo => <label key={campo}>{campo === "inicio" ? "Início" : "Fim"}
       <select value={valor[campo]} onChange={e => mudar(aula && campo === "inicio" ? umaHora(e.target.value) : { inicio: valor.inicio, fim: valor.fim, [campo]: e.target.value })}>
-        {horas.map(h => <option key={h} disabled={aula && (campo === "inicio" ? h === "23:30" : h <= valor.inicio)}>{h}</option>)}
+        {horas.map(h => <option key={h} disabled={campo === "inicio"
+          ? h < minimo || h >= (aula ? "23:30" : valor.fim)
+          : h <= valor.inicio || h > maximo}>{h}</option>)}
       </select>
     </label>)}
   </div>;
@@ -35,11 +38,28 @@ export function Disponibilidade({ grade, mudar, grades, atual, excluir, desatual
     if (futura.vigenteDesde === sugestao) sugestao = deslocar(sugestao, 7);
   }
   const [dia, setDia] = useState(1);
-  const faixas = grade.faixas.filter(f => f.diaSemana === dia);
+  const doDia = (d: number) => grade.faixas.filter(f => f.diaSemana === d)
+    .sort((a, b) => a.inicio.localeCompare(b.inicio));
+  const segunda = doDia(1);
+  const iguais = [2, 3, 4, 5].every(d => {
+    const lista = doDia(d);
+    return lista.length === segunda.length && lista.every((f, i) =>
+      f.inicio === segunda[i].inicio && f.fim === segunda[i].fim && f.tipo === segunda[i].tipo);
+  });
+  const faixas = doDia(dia);
+  const lacuna = [grade.inicio, ...faixas.map(f => f.fim)]
+    .map((inicio, i) => ({ inicio, fim: faixas[i]?.inicio ?? grade.fim }))
+    .find(h => h.inicio < h.fim);
   const outras = grade.faixas.filter(f => f.diaSemana !== dia);
   const trocar = (lista: Faixa[]) => mudar({ ...grade, faixas: [...outras, ...lista] });
   function atualizar(i: number, dados: Partial<Faixa>) {
-    trocar(faixas.map((f, j) => i === j ? { ...f, ...dados } : f));
+    const atual = faixas[i];
+    const nova = { ...atual, ...dados };
+    const lista = [...faixas];
+    lista[i] = nova;
+    if (lista[i - 1]?.fim === atual.inicio) lista[i - 1] = { ...lista[i - 1], fim: nova.inicio };
+    if (lista[i + 1]?.inicio === atual.fim) lista[i + 1] = { ...lista[i + 1], inicio: nova.fim };
+    if (lista.every((f, j) => f.inicio < f.fim && (!j || lista[j - 1].fim <= f.inicio))) trocar(lista);
   }
   return <>
     {grade.id ? <div className="acoes justify-between">
@@ -60,7 +80,9 @@ export function Disponibilidade({ grade, mudar, grades, atual, excluir, desatual
     </select></label>
     <p className="muted">Horários sem faixa ficam bloqueados. Revise cada dia antes de salvar.</p>
     {faixas.map((f, i) => <div className="trecho" key={i}>
-      <Horas valor={f} mudar={h => atualizar(i, h)} />
+      <Horas valor={f} mudar={h => atualizar(i, h)}
+        minimo={faixas[i - 1]?.fim === f.inicio ? horas[indice(faixas[i - 1].inicio) + 1] : faixas[i - 1]?.fim ?? grade.inicio}
+        maximo={faixas[i + 1]?.inicio === f.fim ? horas[indice(faixas[i + 1].fim) - 1] : faixas[i + 1]?.inicio ?? grade.fim} />
       <label>Estado<select value={f.tipo} onChange={e => atualizar(i, { tipo: e.target.value as Tipo })}>
         <option value="LIVRE">Livre</option><option value="INTERVALO">Intervalo</option>
         <option value="BLOQUEADO">Bloqueado</option>
@@ -68,10 +90,10 @@ export function Disponibilidade({ grade, mudar, grades, atual, excluir, desatual
       <button type="button" className="neutro" onClick={() => trocar(faixas.filter((_, j) => i !== j))}>Remover</button>
     </div>)}
     <div className="acoes">
-      <button className="neutro" type="button" onClick={() => trocar([...faixas, {
-        diaSemana: dia, tipo: "LIVRE", inicio: grade.inicio, fim: grade.fim,
+      <button className="neutro" type="button" disabled={!lacuna} onClick={() => lacuna && trocar([...faixas, {
+        diaSemana: dia, tipo: "LIVRE", ...lacuna,
       }])}>Adicionar faixa</button>
-      <button type="button" className="neutro" onClick={() => mudar({ ...grade,
+      <button type="button" aria-pressed={iguais} className={iguais ? "primario" : "neutro"} onClick={() => mudar({ ...grade,
         faixas: [...grade.faixas.filter(f => f.diaSemana > 5), ...[1,2,3,4,5].flatMap(diaSemana =>
           faixas.map(f => ({ ...f, diaSemana })))],
       })}>Aplicar este dia de segunda a sexta</button>

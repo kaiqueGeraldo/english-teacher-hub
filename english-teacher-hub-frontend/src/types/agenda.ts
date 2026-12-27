@@ -5,7 +5,7 @@ export type Grade = Horario & { id?: string; vigenteDesde: string; faixas: Faixa
 export type HorarioFixo = Horario & { diaSemana: number };
 export type Aula = Horario & {
   ref: string; alunoId: string; nome: string; cor: string; data: string;
-  pendente: boolean; temPlanejamento: boolean; remarcacoesCount: number; origens: (Horario & { data: string })[];
+  pendente: boolean; temPlanejamento: boolean; remarcacoesCount: number; origens: (Horario & { data: string; motivo?: string | null })[];
   recorrenciaId: string | null; status: "AGENDADA" | "REALIZADA" | "CANCELADA" | "REMARCADA";
 };
 export type Bloco = Horario & ({ tipo: "AULA"; sessao: Aula } | { tipo: Tipo; sessao: null });
@@ -28,12 +28,12 @@ export const categorias = ["Speaking", "Listening", "Grammar", "Vocabulary", "Pr
 export type Plano = { tema: string; materiais: string | null; tarefa: string | null };
 export type Registro = { resumo: string; avancos: string | null; dificuldades: string | null;
   categorias: (typeof categorias)[number][] };
-export type Detalhe = Aula & { id: string | null; planejamento: Plano | null; registro: Registro | null;
+export type Detalhe = Aula & { motivo?: string | null; id: string | null; planejamento: Plano | null; registro: Registro | null;
   remarcadaDeId: string | null; destinoId: string | null };
 export type Perfil = { aluno: import("./aluno").Aluno; revisao: number; proximaAula: Detalhe | null;
   ultimasDificuldades: { data: string; dificuldades: string; categorias: Registro["categorias"] }[];
   evolucoesNivel: import("./aluno").EvolucaoNivel[];
-  contadores: { realizadas: number; pendentes: number; remarcadas: number };
+  contadores: { realizadas: number; pendentes: number; canceladas: number; remarcadas: number };
   recorrencias: Regra[] };
 export type Historico = { itens: Detalhe[]; page: number; size: number; total: number };
 export type Livres = { revisao: number; inicio: string; dias: { data: string; faixas: Horario[] }[]; texto: string };
@@ -46,5 +46,5 @@ export type Pedido =
   | { rota: `recorrencias/${string}/alteracoes`; dados: Horario & { diaSemana: number; efetivaEm: string } }
   | { rota: `recorrencias/${string}/encerramento`; dados: { efetivaEm: string } }
   | { rota: "sessoes"; dados: Horario & { data: string; alunoId: string; permitirForaDaGrade: boolean } }
-  | { rota: `sessoes/${string}/remarcacao`; dados: Horario & { data: string; permitirForaDaGrade: boolean } }
-  | { rota: `sessoes/${string}/cancelamento`; dados: Record<string, never> };
+  | { rota: `sessoes/${string}/remarcacao`; dados: Horario & { motivo?: string; data: string; permitirForaDaGrade: boolean } }
+  | { rota: `sessoes/${string}/cancelamento`; dados: { motivo?: string } };

@@ -56,10 +56,10 @@ public class PerfilService {
         return melhor;
     }
 
-    public Historico historico(UUID id, int page, int size) {
+    public Historico historico(UUID id, int page, int size, Estado status) {
         var aluno = controle.buscar(Aluno.class, id);
         var instante = agora();
-        var resultado = historicos.listar(id, instante, page, size);
+        var resultado = historicos.listar(id, instante, page, size, status);
         var origens = historicos.origens(resultado.itens().stream().map(HistoricoRepository.Linha::aula).toList());
         var ids = resultado.itens().stream().map(l -> l.aula().getId()).filter(Objects::nonNull).toList();
         var planos = banco.planos(ids);

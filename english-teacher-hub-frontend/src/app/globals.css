@@ -219,6 +219,7 @@ button.chip[aria-pressed=true]::before { content: "✓" }
 .Grammar, .REMARCADA { background: #efeaff; color: #553d95 }
 .Listening, .Pronunciation { background: #e6f1ff; color: #20558c }
 .Vocabulary, .AGENDADA { background: #fff1d3; color: #854b00 }
+.CANCELADA { background: #fce9e9; color: #923636 }
 .REALIZADA { background: #dcf5ed; color: #096451 }
 .acao-aula { display: inline-flex; padding-block: 10px; color: var(--green); font-weight: 650 }
 .acao-aula:hover { text-decoration: underline }

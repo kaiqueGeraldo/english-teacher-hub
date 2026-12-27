@@ -51,7 +51,7 @@ class CalendarioTest {
     @Test void raizTerminalSuprimeSomenteSuaData() {
         var sexta = domingo.plusDays(5);
         for (var estado : List.of(Estado.CANCELADA, Estado.REMARCADA)) {
-            var raiz = new Sessao(UUID.randomUUID(), regra.getAlunoId(), sexta, oito, nove, estado, regra.getId(), null);
+            var raiz = new Sessao(UUID.randomUUID(), regra.getAlunoId(), sexta, oito, nove, estado, regra.getId(), null, null);
             assertTrue(SessaoService.ocupantes(sexta, List.of(regra), List.of(raiz)).isEmpty());
             assertEquals(1, SessaoService.ocupantes(sexta.plusWeeks(1), List.of(regra), List.of(raiz)).size());
         }

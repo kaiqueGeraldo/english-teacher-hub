@@ -64,7 +64,7 @@ public class ControleAgenda {
             if (vinculos.existem() && !confirmado)
                 throw new ErroApi(CONFLICT, "ALUNO_VINCULADO", "Confira os vínculos futuros antes de mudar o status.");
             vinculos.regras().forEach(r -> r.encerrar(corte(r, instante)));
-            vinculos.aulas().forEach(Sessao::cancelar);
+            vinculos.aulas().forEach(aula -> aula.cancelar(null));
         }
         if (aluno.getStatus() != dados.status() || !aluno.getNome().equals(dados.nome())
                 || !aluno.getCor().equals(dados.cor())) agenda.avancar();

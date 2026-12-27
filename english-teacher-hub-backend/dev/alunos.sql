@@ -34,7 +34,7 @@ DECLARE
     bruno uuid := '00000000-0000-4000-a000-000000000014';
 BEGIN
     IF EXISTS (SELECT 1 FROM grade) THEN RETURN; END IF;
-    INSERT INTO grade VALUES (modelo, domingo - 14, '07:00', '21:00');
+    INSERT INTO grade VALUES (modelo, DATE '2019-12-29', '07:00', '21:00');
     INSERT INTO faixa (id, grade_id, dia_semana, inicio, fim, tipo)
     SELECT gen_random_uuid(), modelo, dia, inicio, fim, tipo
     FROM generate_series(1,5) AS dias(dia)

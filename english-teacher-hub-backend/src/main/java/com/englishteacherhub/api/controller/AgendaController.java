@@ -75,7 +75,7 @@ public class AgendaController {
     public Detalhe consultar(@PathVariable String ref) { return sessoes.consultar(ref); }
 
     @PostMapping("/sessoes/{ref}/cancelamento")
-    public Detalhe cancelar(@PathVariable String ref, @Valid @RequestBody Revisao dados) {
+    public Detalhe cancelar(@PathVariable String ref, @Valid @RequestBody Cancelamento dados) {
         return sessoes.cancelar(ref, dados);
     }
 

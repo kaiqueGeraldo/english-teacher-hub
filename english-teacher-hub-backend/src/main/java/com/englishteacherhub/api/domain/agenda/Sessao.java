@@ -41,6 +41,9 @@ public class Sessao {
     @Column(name = "remarcada_de_id", nullable = true, unique = true)
     private UUID remarcadaDeId;
 
+    @Column(name = "motivo", length = 300)
+    private String motivo;
+
     public boolean ocupa() { return status == Estado.AGENDADA || status == Estado.REALIZADA; }
 
     public String ref() {
@@ -48,6 +51,6 @@ public class Sessao {
     }
 
     public void realizar() { status = Estado.REALIZADA; }
-    public void cancelar() { status = Estado.CANCELADA; }
-    public void remarcar() { status = Estado.REMARCADA; }
+    public void cancelar(String motivo) { status = Estado.CANCELADA; this.motivo = motivo; }
+    public void remarcar(String motivo) { status = Estado.REMARCADA; this.motivo = motivo; }
 }

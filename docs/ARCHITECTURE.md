@@ -41,7 +41,7 @@ Professor e agenda são registros únicos independentes. A data seleciona a vers
 | aluno | PK UUID, nome, whatsapp, email, nivel, objetivo, cor, status, observacoes, observacoes_combinado, versao |
 | evolucao_nivel | PK UUID, FK aluno_id com exclusão em cascata, nivel_anterior, nivel_novo, data_mudanca, observacao opcional, criado_em |
 | recorrencia | PK UUID, FK aluno_id, dia_semana, inicio, fim, desde, ate_exclusivo opcional, FK anterior_id única opcional para a versão substituída |
-| sessao | PK UUID, FK aluno_id, data, inicio, fim, status, FK recorrencia_id opcional, FK remarcada_de_id única opcional para a sessão anterior |
+| sessao | PK UUID, FK aluno_id, data, inicio, fim, status, motivo opcional (300 caracteres), FK recorrencia_id opcional, FK remarcada_de_id única opcional para a sessão anterior |
 | planejamento | PK e FK sessao_id, tema, materiais como texto com links, tarefa |
 | registro | PK e FK sessao_id, resumo, avancos, dificuldades |
 | registro_categoria | PK (sessao_id, categoria), FK para registro e CHECK de valores permitidos |
@@ -51,7 +51,7 @@ Um aluno possui várias regras e sessões. Cada regra possui zero ou mais sessõ
 ## Cálculo da semana
 
 - Usar LocalDate e LocalTime, DATE e TIME sem fuso, precisão de minutos, limites :00 ou :30, início menor que fim no mesmo dia. Intervalos [início, fim) admitem aulas consecutivas. Relógio de negócio em America/Sao_Paulo. No navegador manter datas civis sem conversão UTC.
-- Domingo a sábado, grade inicial 07:00–21:00. Proposta inicial editável de segunda a sexta com pausa 11:00–12:30 e finais de semana bloqueados. Lacunas são bloqueadas. Versões da grade começam no domingo, preservando semanas passadas. A primeira versão começa no domingo da implantação.
+- Domingo a sábado, grade inicial 07:00–21:00. Proposta inicial editável de segunda a sexta com pausa 11:00–12:30 e finais de semana bloqueados. Lacunas são bloqueadas. Versões da grade começam no domingo, preservando semanas passadas. A primeira versão começa no domingo 29/12/2019, ao confirmar a primeira grade.
 - Para cada data, carregar a grade vigente e regras válidas cujo dia coincida. Projetar uma AGENDADA por (regra, data) somente se a raiz persistida não existir. Somar sessões persistidas da semana, inclusive destinos vindos de semanas diferentes. CANCELADA e REMARCADA suprimem a projeção, liberam o bloco e continuam no histórico. AGENDADA e REALIZADA ocupam tempo. O passado sem registro permanece AGENDADA pendente de confirmação.
 - Ao planejar, registrar, cancelar ou remarcar, materializar a raiz na transação se necessário. Remarcar valida o destino antes de gravar, marca a origem REMARCADA e cria uma AGENDADA ligada à anterior. Transferir o plano para o destino. Repetir o processo em novas mudanças. Cancelar o destino mantém a origem suprimida. Uma falha desfaz toda a operação.
 - Alterar o fixo a partir de D encerra a versão anterior em D exclusivo e inicia outra em D inclusivo. A primeira ocorrência respeita o novo dia. Encerrar só corta a vigência. Não atingir outras regras do aluno. D deve ser futura e posterior ao início da versão vigente, sem reescrever sucessoras. Exceções datadas continuam na regra original e destinos independentes ficam reservados. Se houver plano agendado na raiz afetada, exigir remarcação ou cancelamento explícito antes de cortar. Bloquear corte sobre realizada. Se nova regra recriar uma data já cancelada ou remarcada nessa linhagem, rejeitar e informar as datas para escolher outro início. Nenhum plano é apagado silenciosamente.

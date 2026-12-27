@@ -181,7 +181,7 @@ class FatiaDoisIntegracaoTest {
                 .andExpect(jsonPath("$.conflitos[0].inicio").value("19:00"));
         assertEquals(revisao, rev());
         assertEquals(futura.id(), sessoes.semana(domingo.plusWeeks(1)).grade().id());
-        sessoes.cancelar(aula.ref(), new Revisao(rev()));
+        sessoes.cancelar(aula.ref(), new Cancelamento(rev(), null));
         var fixa = regras.criar(new Fixo(rev(), aluno, 1, segunda, null, h(20), h(21))).recorrencia();
         recusar("INDISPONIVEL", () -> grades.excluir(futura.id(), rev()));
         assertEquals(fixa.getId(), aulas(segunda).getFirst().recorrenciaId());
@@ -235,16 +235,16 @@ class FatiaDoisIntegracaoTest {
             recusar("INDISPONIVEL", () -> avulsa(data, 11, 12, false));
             var aula = avulsa(data, 11, 12, true);
             recusar("INDISPONIVEL", () -> sessoes.remarcar(aula.ref(),
-                    new Destino(rev(), data.plusWeeks(1), h(11), h(12), false)));
-            sessoes.remarcar(aula.ref(), new Destino(rev(), data.plusWeeks(1), h(11), h(12), true));
+                    new Destino(rev(), data.plusWeeks(1), h(11), h(12), false, null)));
+            sessoes.remarcar(aula.ref(), new Destino(rev(), data.plusWeeks(1), h(11), h(12), true, null));
         }
         recusar("INDISPONIVEL", () -> fixo(1, 11));
         recusar("INDISPONIVEL", () -> fixo(7, 9));
         recusar("INDISPONIVEL", () -> avulsa(segunda, 6, 8, true));
         var aula = avulsa(segunda, 8, 9, false);
-        recusar("DADOS_INVALIDOS", () -> sessoes.remarcar(aula.ref(), new Destino(rev(), segunda, h(8), h(9), true)));
-        recusar("DADOS_INVALIDOS", () -> sessoes.remarcar(aula.ref(), new Destino(rev(), hoje.minusDays(1), h(7), h(8), true)));
-        sessoes.remarcar(aula.ref(), new Destino(rev(), hoje, h(7), h(8), true));
+        recusar("DADOS_INVALIDOS", () -> sessoes.remarcar(aula.ref(), new Destino(rev(), segunda, h(8), h(9), true, null)));
+        recusar("DADOS_INVALIDOS", () -> sessoes.remarcar(aula.ref(), new Destino(rev(), hoje.minusDays(1), h(7), h(8), true, null)));
+        sessoes.remarcar(aula.ref(), new Destino(rev(), hoje, h(7), h(8), true, null));
     }
 
     @Test void concorrencia() throws Exception {
@@ -283,15 +283,15 @@ class FatiaDoisIntegracaoTest {
         var regra = fixo(1, 8);
         String ref = "r_" + regra.getId() + "_" + segunda;
         avulsa(segunda, 9, 10, false);
-        recusar("SOBREPOSICAO", () -> sessoes.remarcar(ref, new Destino(rev(), segunda, h(9), h(10), true)));
+        recusar("SOBREPOSICAO", () -> sessoes.remarcar(ref, new Destino(rev(), segunda, h(9), h(10), true, null)));
         assertNull(sessoes.consultar(ref).sessao().id());
         var plano = sessoes.planejar(ref, new Preparacao(rev(), "Tema", "Livro", "Exercício")).sessao().planejamento();
         long antes = rev();
         var outroDia = segunda.plusWeeks(1);
-        var destino = sessoes.remarcar(ref, new Destino(rev(), outroDia, h(9), h(10), false)).destino();
+        var destino = sessoes.remarcar(ref, new Destino(rev(), outroDia, h(9), h(10), false, null)).destino();
         assertEquals(2, aulas(outroDia).size());
         assertEquals(destino.id(), sessoes.consultar(ref).sessao().destinoId());
-        var nova = sessoes.remarcar(destino.ref(), new Destino(rev(), outroDia, h(9).plusMinutes(30), h(11), false));
+        var nova = sessoes.remarcar(destino.ref(), new Destino(rev(), outroDia, h(9).plusMinutes(30), h(11), false, null));
         assertEquals(antes + 2, rev());
         assertEquals(antes + 2, nova.revisao());
         assertNull(sessoes.consultar(ref).sessao().planejamento());
@@ -302,7 +302,7 @@ class FatiaDoisIntegracaoTest {
         assertEquals(nova.destino().origens(), sessoes.consultar(nova.destino().ref()).sessao().origens());
         assertEquals(nova.destino().origens(), aulas(outroDia).stream()
                 .filter(a -> a.ref().equals(nova.destino().ref())).findFirst().orElseThrow().origens());
-        sessoes.cancelar(nova.destino().ref(), new Revisao(rev()));
+        sessoes.cancelar(nova.destino().ref(), new Cancelamento(rev(), null));
         assertEquals(antes + 3, rev());
         assertEquals(Estado.CANCELADA, sessoes.consultar(nova.destino().ref()).sessao().status());
         assertEquals(plano, sessoes.consultar(nova.destino().ref()).sessao().planejamento());
@@ -317,7 +317,7 @@ class FatiaDoisIntegracaoTest {
         var regra = fixo(1, 8);
         fixo(5, 20);
         String ref = "r_" + regra.getId() + "_" + segunda;
-        sessoes.cancelar(ref, new Revisao(rev()));
+        sessoes.cancelar(ref, new Cancelamento(rev(), null));
         recusar("EXCECAO_EXISTENTE", () -> regras.alterar(regra.getId(), new Alteracao(rev(), segunda, 1, h(9), h(10))));
         var mudanca = regras.alterar(regra.getId(), new Alteracao(rev(), segunda, 2, h(9), h(10)));
         assertEquals(Estado.CANCELADA, sessoes.consultar(ref).sessao().status());
@@ -349,7 +349,7 @@ class FatiaDoisIntegracaoTest {
         assertEquals(antes+1, rev());
         assertEquals("Novo", aulas(segunda).getFirst().nome());
         recusar("ALUNO_VINCULADO", () -> alunos.atualizar(aluno, dados("Novo", StatusAluno.PAUSADO, 1L)));
-        sessoes.cancelar(aula.ref(), new Revisao(rev()));
+        sessoes.cancelar(aula.ref(), new Cancelamento(rev(), null));
         recusar("ALUNO_VINCULADO", () -> alunos.excluir(aluno, 1));
         alunos.atualizar(aluno, dados("Novo", StatusAluno.PAUSADO, 1L));
         recusar("ESTADO_INVALIDO", () -> fixo(1, 8));
@@ -371,6 +371,87 @@ class FatiaDoisIntegracaoTest {
     class FatiaTres {
         @Autowired PerfilService perfis;
 
+        @Test void registraAvulsaNaSemanaAnteriorComGradeInicial() throws Exception {
+            var aula = avulsa(domingo.minusDays(6), 8, 9, false);
+            sessoes.registrar(aula.ref(), registro(null));
+            assertEquals(Estado.REALIZADA, sessoes.consultar(aula.ref()).sessao().status());
+            mvc.perform(delete("/alunos/" + aluno).param("versao", Long.toString(alunos.consultar(aluno).getVersao()))
+                    .header("Authorization", "Bearer " + jwt.emitir()))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("ALUNO_VINCULADO"));
+        }
+
+        @Test void rejeitaExcessoSemAlterarRevisaoEAceitaOmissao() throws Exception {
+            var aula = avulsa(domingo.minusDays(6), 8, 9, false);
+            var rota = "/sessoes/" + aula.ref() + "/cancelamento";
+            var bearer = "Bearer " + jwt.emitir();
+            long antes = rev();
+            mvc.perform(post(rota).header("Authorization", bearer).contentType("application/json")
+                    .content("""
+                            {"revisao":%d,"motivo":"%s"}
+                            """.formatted(antes, "x".repeat(301))))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.campos.motivo").exists());
+            assertEquals(antes, rev());
+            mvc.perform(post(rota).header("Authorization", bearer).contentType("application/json")
+                    .content("""
+                            {"revisao":%d}
+                            """.formatted(antes))).andExpect(status().isOk());
+            assertNull(sessoes.consultar(aula.ref()).sessao().motivo());
+        }
+
+        @Test void historicoImediatoDeTerminaisFuturosComFiltroEPaginacao() throws Exception {
+            var rota = "/alunos/" + aluno + "/historico";
+            var bearer = "Bearer " + jwt.emitir();
+            var origem = avulsa(segunda, 8, 9, false);
+            sessoes.planejar(origem.ref(), new Preparacao(rev(), "Tema", null, null));
+            var destino = sessoes.remarcar(origem.ref(),
+                    new Destino(rev(), segunda, h(9), h(10), false, "Mudança")).destino();
+            mvc.perform(get(rota).header("Authorization", bearer)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.total").value(1))
+                    .andExpect(jsonPath("$.itens[0].status").value("REMARCADA"))
+                    .andExpect(jsonPath("$.itens[0].motivo").value("Mudança"))
+                    .andExpect(jsonPath("$.itens[0].destinoId").value(destino.id().toString()));
+
+            sessoes.cancelar(destino.ref(), new Cancelamento(rev(), "Viagem"));
+            avulsa(segunda, 10, 11, false);
+            mvc.perform(get(rota).header("Authorization", bearer).param("size", "1"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
+                    .andExpect(jsonPath("$.itens[0].status").value("CANCELADA"))
+                    .andExpect(jsonPath("$.itens[0].motivo").value("Viagem"))
+                    .andExpect(jsonPath("$.itens[0].planejamento.tema").value("Tema"))
+                    .andExpect(jsonPath("$.itens[0].remarcadaDeId").value(origem.id().toString()))
+                    .andExpect(jsonPath("$.itens[0].origens[0].motivo").value("Mudança"));
+            mvc.perform(get(rota).header("Authorization", bearer).param("status", "REMARCADA"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+                    .andExpect(jsonPath("$.itens[0].ref").value(origem.ref()));
+            mvc.perform(get(rota).header("Authorization", bearer).param("status", "CANCELADA").param("page", "1"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+                    .andExpect(jsonPath("$.itens").isEmpty());
+            mvc.perform(get(rota).header("Authorization", bearer).param("status", "AGENDADA"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+            mvc.perform(get("/alunos/" + aluno + "/perfil").header("Authorization", bearer))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.contadores.canceladas").value(1))
+                    .andExpect(jsonPath("$.contadores.remarcadas").value(1))
+                    .andExpect(jsonPath("$.contadores.pendentes").value(0));
+        }
+
+        @Test void preservaMotivoIndividualNoHistoricoENaCadeia() {
+            var data = domingo.minusDays(6);
+            var raiz = avulsa(data, 8, 9, false);
+            var meio = sessoes.remarcar(raiz.ref(), new Destino(rev(), segunda, h(8), h(9), false, "  A  ")).destino();
+            var fim = sessoes.remarcar(meio.ref(), new Destino(rev(), segunda, h(9), h(10), false, "B")).destino();
+            var detalhe = sessoes.consultar(fim.ref()).sessao();
+            assertNull(detalhe.motivo());
+            assertEquals(List.of("B", "A"), detalhe.origens().stream().map(Origem::motivo).toList());
+            assertTrue(aulas(segunda).getFirst().origens().stream().allMatch(o -> o.motivo() == null));
+            var outra = avulsa(data, 9, 10, false);
+            sessoes.cancelar(outra.ref(), new Cancelamento(rev(), "x".repeat(300)));
+            assertEquals("x".repeat(300), sessoes.consultar(outra.ref()).sessao().motivo());
+            assertEquals(List.of("B", "x".repeat(300), "A"),
+                    perfis.historico(aluno, 0, 10, null).itens().stream().map(Aula::motivo).toList());
+            sessoes.cancelar(fim.ref(), new Cancelamento(rev(), "   "));
+            assertNull(sessoes.consultar(fim.ref()).sessao().motivo());
+        }
+
         Conclusao registro(String dificuldade) {
             return new Conclusao(rev(), "Resumo", "Progresso", dificuldade, List.of(Categoria.Speaking));
         }
@@ -386,13 +467,13 @@ class FatiaDoisIntegracaoTest {
             recusar("PLANO_PENDENTE", () -> regras.alterar(regra.getId(), new Alteracao(rev(), segunda, 3, h(9), h(10))));
             recusar("PLANO_PENDENTE", () -> regras.encerrar(regra.getId(), new Corte(rev(), segunda)));
             recusar("DADOS_INVALIDOS", () -> sessoes.registrar(ref, registro(null)));
-            var mudou = sessoes.remarcar(ref, new Destino(rev(), segunda, h(10), h(11), false));
+            var mudou = sessoes.remarcar(ref, new Destino(rev(), segunda, h(10), h(11), false, null));
             assertNull(sessoes.consultar(ref).sessao().planejamento());
             assertEquals(salva.sessao().planejamento(), sessoes.consultar(mudou.destino().ref()).sessao().planejamento());
             recusar("ESTADO_INVALIDO", () -> sessoes.registrar(ref, registro(null)));
             regras.encerrar(regra.getId(), new Corte(rev(), segunda));
             recusar("ALUNO_VINCULADO", () -> alunos.atualizar(aluno, dados("Teste", StatusAluno.INATIVO, 0L)));
-            sessoes.cancelar(mudou.destino().ref(), new Revisao(rev()));
+            sessoes.cancelar(mudou.destino().ref(), new Cancelamento(rev(), null));
             recusar("ESTADO_INVALIDO", () -> sessoes.registrar(mudou.destino().ref(), registro(null)));
         }
 
@@ -421,14 +502,14 @@ class FatiaDoisIntegracaoTest {
             assertEquals(List.of("Item 1", "Item 2", "Item 3"),
                     perfil.ultimasDificuldades().stream().map(Reforco::dificuldades).toList());
             assertEquals(List.of(Categoria.Speaking), perfil.ultimasDificuldades().getFirst().categorias());
-            var pagina = perfis.historico(aluno, 0, 3);
+            var pagina = perfis.historico(aluno, 0, 3, null);
             assertTrue(pagina.total() == 6 || pagina.total() == 7);
             assertEquals(3, pagina.itens().size());
             assertTrue(pagina.itens().stream().anyMatch(a -> a.ref().equals(ref) && a.registro().equals(corrigida.registro())));
-            var ultima = perfis.historico(aluno, (int) pagina.total() - 1, 1).itens().getFirst();
+            var ultima = perfis.historico(aluno, (int) pagina.total() - 1, 1, null).itens().getFirst();
             assertNull(ultima.id());
             assertEquals(data.minusWeeks(5), ultima.data());
-            var fora = perfis.historico(aluno, 10, 1);
+            var fora = perfis.historico(aluno, 10, 1, null);
             assertTrue(fora.itens().isEmpty());
             assertEquals(pagina.total(), fora.total());
         }
@@ -436,10 +517,10 @@ class FatiaDoisIntegracaoTest {
         @Test void perfilIgnoraRaizCanceladaEComparaComAvulsa() {
             var regra = regras.criar(new Fixo(rev(), aluno, 1, segunda, null, h(8), h(9))).recorrencia();
             var ref = "r_" + regra.getId() + "_" + segunda;
-            sessoes.cancelar(ref, new Revisao(rev()));
+            sessoes.cancelar(ref, new Cancelamento(rev(), null));
             var avulsa = avulsa(segunda.plusDays(2), 10, 11, false);
             assertEquals(avulsa.id(), perfis.perfil(aluno).proximaAula().id());
-            sessoes.cancelar(avulsa.ref(), new Revisao(rev()));
+            sessoes.cancelar(avulsa.ref(), new Cancelamento(rev(), null));
             assertEquals(segunda.plusWeeks(1), perfis.perfil(aluno).proximaAula().data());
         }
 
@@ -447,16 +528,16 @@ class FatiaDoisIntegracaoTest {
             jdbc.update("update grade set vigente_desde = ?", domingo.minusWeeks(2));
             var regra = regras.criar(new Fixo(rev(), aluno, 1, domingo.minusWeeks(2), domingo, h(8), h(9))).recorrencia();
             String prefixo = "r_" + regra.getId() + "_";
-            sessoes.cancelar(prefixo + domingo.minusDays(13), new Revisao(rev()));
+            sessoes.cancelar(prefixo + domingo.minusDays(13), new Cancelamento(rev(), null));
             var destino = sessoes.remarcar(prefixo + domingo.minusDays(6),
-                    new Destino(rev(), segunda, h(9), h(10), false)).destino();
-            var pagina = perfis.historico(aluno, 0, 20);
+                    new Destino(rev(), segunda, h(9), h(10), false, null)).destino();
+            var pagina = perfis.historico(aluno, 0, 20, null);
             assertEquals(2, pagina.total());
             assertEquals(destino.id(), pagina.itens().getFirst().destinoId());
             assertEquals(Estado.CANCELADA, pagina.itens().getLast().status());
             var perfil = perfis.perfil(aluno);
             assertEquals(destino.id(), perfil.proximaAula().id());
-            assertEquals(new Contadores(0, 0, 1), perfil.contadores());
+            assertEquals(new Contadores(0, 0, 1, 1), perfil.contadores());
             assertEquals(1, perfil.proximaAula().remarcacoesCount());
         }
 

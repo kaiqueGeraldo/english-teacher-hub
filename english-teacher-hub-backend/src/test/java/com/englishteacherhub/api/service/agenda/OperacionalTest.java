@@ -31,7 +31,7 @@ class OperacionalTest {
         var historico = mock(HistoricoRepository.class);
         var domingo = LocalDate.of(2027, 1, 3);
         var aula = new Sessao(UUID.randomUUID(), id, domingo, LocalTime.MIDNIGHT, LocalTime.of(1, 0),
-                Estado.AGENDADA, null, null);
+                Estado.AGENDADA, null, null, null);
         when(banco.sessoes(any(), any())).thenReturn(List.of(aula));
         when(banco.alunos(Set.of(id))).thenReturn(Map.of(id, aluno));
         when(historico.pendencias(any())).thenReturn(new HistoricoRepository.Pendencias(List.of(), 0),
@@ -58,9 +58,9 @@ class OperacionalTest {
         var instante = dia.atTime(10, 0);
         var fixa = regra(dia, 9);
         var realizada = new Sessao(UUID.randomUUID(), id, dia, fixa.getInicio(), fixa.getFim(),
-                Estado.REALIZADA, fixa.getId(), null);
+                Estado.REALIZADA, fixa.getId(), null, null);
         var planejada = new Sessao(UUID.randomUUID(), id, dia, LocalTime.NOON, LocalTime.of(13, 0),
-                Estado.AGENDADA, null, null);
+                Estado.AGENDADA, null, null, null);
         var pendente = SessaoService.projetar(regra(dia, 10), dia);
         when(banco.vigentes(isNull(), any(), isNull())).thenReturn(List.of(fixa, regra(dia, 14), regra(dia, 10)));
         when(banco.sessoes(any(), any())).thenReturn(List.of(planejada, realizada));
@@ -102,8 +102,8 @@ class OperacionalTest {
         var agenda = new Agenda(1L, 5);
         var data = Calendario.hoje().plusWeeks(2);
         var fixa = regra(data, 9);
-        var agendada = new Sessao(UUID.randomUUID(), id, data, fixa.getInicio(), fixa.getFim(), Estado.AGENDADA, null, null);
-        var realizada = new Sessao(UUID.randomUUID(), id, data, fixa.getInicio(), fixa.getFim(), Estado.REALIZADA, null, null);
+        var agendada = new Sessao(UUID.randomUUID(), id, data, fixa.getInicio(), fixa.getFim(), Estado.AGENDADA, null, null, null);
+        var realizada = new Sessao(UUID.randomUUID(), id, data, fixa.getInicio(), fixa.getFim(), Estado.REALIZADA, null, null, null);
         when(aluno.getId()).thenReturn(id);
         when(aluno.getStatus()).thenReturn(StatusAluno.ATIVO);
         when(banco.vigentes(eq(id), any(), isNull())).thenReturn(List.of(fixa));

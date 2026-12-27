@@ -52,7 +52,7 @@ public class DashboardService {
         var nomes = banco.alunos(todas.stream().map(Sessao::getAlunoId).collect(Collectors.toSet()));
         var gravadas = todas.stream().filter(s -> s.getId() != null).toList();
         var planos = banco.planejadas(gravadas);
-        var origens = historico.origens(gravadas);
+        var origens = historico.origensResumidas(gravadas);
         Function<Sessao, Aula> resumir = s -> montar(s, nomes.get(s.getAlunoId()), null, null, null,
                 s.getId() != null && planos.contains(s.getId()), origens, agora);
         var aulas = janela.stream().map(resumir).toList();

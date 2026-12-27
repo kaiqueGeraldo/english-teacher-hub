@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 
 const limites = {
   observacaoNivel: 500, nome: 150, email: 254, objetivo: 1000, observacoes: 5000, observacoesCombinado: 5000,
-  tema: 150, materiais: 5000, tarefa: 5000, resumo: 5000, avancos: 5000, dificuldades: 5000,
+  motivo: 300, tema: 150, materiais: 5000, tarefa: 5000, resumo: 5000, avancos: 5000, dificuldades: 5000,
 };
 
 export function CampoTexto({ nome, titulo, valor, amplo }: {

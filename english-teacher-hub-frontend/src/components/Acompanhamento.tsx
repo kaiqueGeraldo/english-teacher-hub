@@ -28,8 +28,12 @@ export function VerPlano({ plano }: { plano: Plano | null }) {
 export function Origens({ aula }: { aula: Aula }) {
   if (!aula.remarcacoesCount) return null;
   return <details className="muted">
-    <summary>↻ {aula.remarcacoesCount}× · Remarcada de {brasileira(aula.origens[0].data)} às {aula.origens[0].inicio}</summary>
-    <ol>{aula.origens.map((o, i) => <li key={i}>{brasileira(o.data)} · {o.inicio} – {o.fim}</li>)}</ol>
+    <summary>↻ {aula.remarcacoesCount}× · Remarcada de {brasileira(aula.origens[0].data)} às {aula.origens[0].inicio}
+      {aula.origens[0].motivo && <small className="block whitespace-pre-wrap wrap-anywhere">Motivo · {aula.origens[0].motivo}</small>}
+    </summary>
+    <ol>{aula.origens.map((o, i) => <li key={i}>{brasileira(o.data)} · {o.inicio} – {o.fim}
+      {i > 0 && o.motivo && <small className="block whitespace-pre-wrap wrap-anywhere">Motivo · {o.motivo}</small>}
+    </li>)}</ol>
   </details>;
 }
 

@@ -16,6 +16,7 @@ import static com.englishteacherhub.api.service.agenda.Calendario.*;
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class GradeService {
+    private static final LocalDate INICIO_BASE = LocalDate.of(2019, 12, 29);
     private final AgendaRepository banco;
     private final ControleAgenda controle;
 
@@ -67,10 +68,11 @@ public class GradeService {
         long revisao = controle.iniciar(dados.revisao());
         validar(dados);
         var domingo = domingoAtual();
-        var desde = Objects.requireNonNullElse(dados.vigenteDesde(), domingo);
+        var solicitado = Objects.requireNonNullElse(dados.vigenteDesde(), domingo);
         var grades = banco.grades();
-        exigir(desde.equals(domingo) || (!grades.isEmpty() && desde.isAfter(domingo)),
+        exigir(solicitado.equals(domingo) || (!grades.isEmpty() && solicitado.isAfter(domingo)),
                 "Use o domingo atual na primeira grade e evite semanas passadas.");
+        var desde = grades.isEmpty() ? INICIO_BASE : solicitado;
         var base = grades.reversed().stream().filter(g -> !g.getVigenteDesde().isAfter(desde))
                 .findFirst().orElse(null);
         boolean substituir = base != null && base.getVigenteDesde().equals(desde);

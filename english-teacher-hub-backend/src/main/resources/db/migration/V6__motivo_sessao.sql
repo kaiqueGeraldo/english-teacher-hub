@@ -1,0 +1,1 @@
+ALTER TABLE sessao ADD COLUMN motivo VARCHAR(300);

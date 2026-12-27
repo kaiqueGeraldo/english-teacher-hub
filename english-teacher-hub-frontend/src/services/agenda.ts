@@ -48,7 +48,10 @@ export const consultarAula = (ref: string, signal: AbortSignal) =>
   api<{ revisao: number; sessao: Detalhe }>("sessoes/" + ref, "GET", undefined, signal);
 export const perfil = (id: string, signal: AbortSignal) =>
   api<Perfil>("alunos/" + id + "/perfil", "GET", undefined, signal);
-export const historico = (id: string, page: number, signal: AbortSignal) =>
-  api<Historico>("alunos/" + id + "/historico?page=" + page + "&size=10", "GET", undefined, signal);
+export function historico(id: string, page: number, signal: AbortSignal, status?: Aula["status"]) {
+  const params = new URLSearchParams({ page: String(page), size: "10" });
+  if (status) params.set("status", status);
+  return api<Historico>("alunos/" + id + "/historico?" + params, "GET", undefined, signal);
+}
 export const livres = (inicio: string, signal?: AbortSignal) =>
   api<Livres>("agenda/livres?inicio=" + inicio, "GET", undefined, signal);

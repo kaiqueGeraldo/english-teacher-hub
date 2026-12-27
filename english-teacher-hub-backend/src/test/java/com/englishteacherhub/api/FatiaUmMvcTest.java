@@ -42,6 +42,33 @@ class FatiaUmMvcTest {
     @MockitoBean PerfilService perfis;
     @MockitoBean DashboardService dashboard;
 
+    @Test void encaminhaFiltroDoHistoricoERecusaEstadoInvalido() throws Exception {
+        var id = UUID.randomUUID();
+        var rota = "/alunos/" + id + "/historico";
+        var bearer = "Bearer " + jwt.emitir();
+        mvc.perform(get(rota).header("Authorization", bearer).param("status", "CANCELADA"))
+                .andExpect(status().isOk());
+        verify(perfis).historico(id, 0, 20, com.englishteacherhub.api.domain.agenda.Estado.CANCELADA);
+        mvc.perform(get(rota).header("Authorization", bearer).param("status", "INVALIDO"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test void validaMotivoNasDuasOperacoes() throws Exception {
+        for (var acao : java.util.List.of("cancelamento", "remarcacao")) {
+            for (var tamanho : new int[]{-1, 0, 300, 301}) {
+                var corpo = mapper.createObjectNode().put("revisao", 1);
+                if (acao.equals("remarcacao"))
+                    corpo.put("data", "2027-01-04").put("inicio", "08:00").put("fim", "09:00");
+                if (tamanho >= 0) corpo.put("motivo", "m".repeat(tamanho));
+                var resposta = mvc.perform(post("/sessoes/ref/" + acao)
+                        .header("Authorization", "Bearer " + jwt.emitir())
+                        .contentType("application/json").content(corpo.toString()));
+                if (tamanho > 300) resposta.andExpect(status().isBadRequest()).andExpect(jsonPath("$.campos.motivo").exists());
+                else resposta.andExpect(status().isOk());
+            }
+        }
+    }
+
     @Test void exigeConfirmacaoBooleanaERevisaoInteira() throws Exception {
         var corpo = """
                 {"revisao":1,"alunoId":"00000000-0000-4000-a000-000000000014",
