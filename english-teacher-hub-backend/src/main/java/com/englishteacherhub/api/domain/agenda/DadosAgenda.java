@@ -75,7 +75,8 @@ public final class DadosAgenda {
     public record Relato(String resumo, String avancos, String dificuldades, List<Categoria> categorias) {}
     public record Reforco(LocalDate data, String dificuldades, List<Categoria> categorias) {}
     public record Perfil(com.englishteacherhub.api.domain.aluno.Aluno aluno, long revisao, Aula proximaAula,
-            List<Reforco> ultimasDificuldades, List<Recorrencia> recorrencias, Contadores contadores) {}
+            List<Reforco> ultimasDificuldades, List<Recorrencia> recorrencias, Contadores contadores,
+            List<com.englishteacherhub.api.domain.aluno.EvolucaoNivelRepository.Marco> evolucoesNivel) {}
     public record Contadores(long realizadas, long pendentes, long remarcadas) {}
     public record Historico(List<Aula> itens, int page, int size, long total) {}
     public record Vaga(@JsonFormat(pattern = "HH:mm") LocalTime inicio,

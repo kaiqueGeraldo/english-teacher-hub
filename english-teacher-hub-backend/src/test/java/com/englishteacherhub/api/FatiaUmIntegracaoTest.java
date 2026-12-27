@@ -127,6 +127,53 @@ class FatiaUmIntegracaoTest {
         mvc.perform(delete(caminho + "?versao=1").header("Authorization", bearer)).andExpect(status().isNoContent());
     }
 
+    @Test
+    void registraOrdenaEExcluiSomenteDoProprioAluno() throws Exception {
+        String bearer = login();
+        String caminho = criar(bearer, ALUNO);
+        String outro = criar(bearer, ALUNO);
+        String perfil = caminho + "/perfil";
+        var dados = mapper.readTree(ALUNO).deepCopy();
+        var corpo = (tools.jackson.databind.node.ObjectNode) dados;
+        corpo.put("versao", 0).put("nivel", "B2").put("observacaoNivel", " Marco ");
+        mvc.perform(put(caminho).header("Authorization", bearer).contentType("application/json")
+                .content(corpo.toString())).andExpect(status().isOk());
+        corpo.put("versao", 1).put("nivel", "A1").put("registrarEvolucaoNivel", false);
+        mvc.perform(put(caminho).header("Authorization", bearer).contentType("application/json")
+                .content(corpo.toString())).andExpect(status().isOk());
+        corpo.put("versao", 2).put("registrarEvolucaoNivel", true);
+        mvc.perform(put(caminho).header("Authorization", bearer).contentType("application/json")
+                .content(corpo.toString())).andExpect(status().isOk()).andExpect(jsonPath("$.versao").value(2));
+        corpo.put("nivel", "A2").putNull("observacaoNivel");
+        mvc.perform(put(caminho).header("Authorization", bearer).contentType("application/json")
+                .content(corpo.toString())).andExpect(status().isOk());
+        var resposta = mvc.perform(get(perfil).header("Authorization", bearer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.evolucoesNivel.length()").value(2))
+                .andExpect(jsonPath("$.evolucoesNivel[0].nivelAnterior").value("A1"))
+                .andExpect(jsonPath("$.evolucoesNivel[0].nivelNovo").value("A2"))
+                .andExpect(jsonPath("$.evolucoesNivel[0].dataMudanca").exists())
+                .andExpect(jsonPath("$.evolucoesNivel[1].nivelAnterior").value("B1"))
+                .andExpect(jsonPath("$.evolucoesNivel[1].nivelNovo").value("B2"))
+                .andExpect(jsonPath("$.evolucoesNivel[1].observacao").value("Marco"))
+                .andReturn().getResponse();
+        String recurso = "/evolucoes-nivel/" + mapper.readTree(resposta.getContentAsByteArray())
+                .get("evolucoesNivel").get(0).get("id").asString();
+        mvc.perform(delete(outro + recurso).header("Authorization", bearer)).andExpect(status().isNotFound());
+        mvc.perform(delete(caminho + recurso).header("Authorization", bearer)).andExpect(status().isNoContent());
+        mvc.perform(get(perfil).header("Authorization", bearer)).andExpect(jsonPath("$.aluno.nivel").value("A2"))
+                .andExpect(jsonPath("$.evolucoesNivel.length()").value(1));
+        var alunoId = java.util.UUID.fromString(caminho.substring("/alunos/".length()));
+        for (String novo : List.of("A1", "Z9")) {
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> jdbc.update("""
+                    insert into evolucao_nivel(id, aluno_id, nivel_anterior, nivel_novo, criado_em)
+                    values (gen_random_uuid(), ?, 'A1', ?, now())
+                    """, alunoId, novo));
+        }
+        mvc.perform(delete(caminho + "?versao=3").header("Authorization", bearer)).andExpect(status().isNoContent());
+        assertEquals(0, jdbc.queryForObject("select count(*) from evolucao_nivel where aluno_id=?", Integer.class, alunoId));
+        mvc.perform(delete(outro + "?versao=0").header("Authorization", bearer)).andExpect(status().isNoContent());
+    }
+
     private String login() throws Exception {
         var resultado = mvc.perform(post("/auth/login").contentType("application/json").content(LOGIN))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.professor.email").value("professor@example.test"))

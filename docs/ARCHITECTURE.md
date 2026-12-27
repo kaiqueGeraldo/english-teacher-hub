@@ -21,6 +21,7 @@ Na Fatia 1, por decisão aprovada, o Compose e os testes usam `postgres:17-alpin
 erDiagram
     GRADE ||--o{ FAIXA : define
     ALUNO ||--o{ RECORRENCIA : possui
+    ALUNO ||--o{ EVOLUCAO_NIVEL : registra
     ALUNO ||--o{ SESSAO : participa
     RECORRENCIA o|--o{ SESSAO : origina
     RECORRENCIA o|--o| RECORRENCIA : substitui
@@ -38,6 +39,7 @@ Professor e agenda são registros únicos independentes. A data seleciona a vers
 | grade | PK UUID, vigente_desde única, inicio, fim. Vale até o próximo início de vigência |
 | faixa | PK UUID, FK grade_id, dia_semana, inicio, fim, tipo. Uma grade contém várias faixas disjuntas em cada dia |
 | aluno | PK UUID, nome, whatsapp, email, nivel, objetivo, cor, status, observacoes, observacoes_combinado, versao |
+| evolucao_nivel | PK UUID, FK aluno_id com exclusão em cascata, nivel_anterior, nivel_novo, data_mudanca, observacao opcional, criado_em |
 | recorrencia | PK UUID, FK aluno_id, dia_semana, inicio, fim, desde, ate_exclusivo opcional, FK anterior_id única opcional para a versão substituída |
 | sessao | PK UUID, FK aluno_id, data, inicio, fim, status, FK recorrencia_id opcional, FK remarcada_de_id única opcional para a sessão anterior |
 | planejamento | PK e FK sessao_id, tema, materiais como texto com links, tarefa |

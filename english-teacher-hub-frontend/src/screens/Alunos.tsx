@@ -7,6 +7,8 @@ import { useState } from "react";
 import { useAlunos } from "@/hooks/useAlunos";
 import { situacoes, type Aluno, type Status } from "@/types/aluno";
 import { formatarTelefone } from "@/lib/telefone";
+import { useConfirm } from "@/components/ConfirmModalProvider";
+import { excluir, mensagem } from "@/services/api";
 import { Cadastro, type Acao } from "@/components/Cadastro";
 
 function iniciais(nome: string) {
@@ -16,13 +18,34 @@ function iniciais(nome: string) {
 
 export function Alunos() {
   const { dados, erro, filtros, buscar } = useAlunos();
+  const confirmar = useConfirm();
+  const [removendo, remover] = useState(false);
+  const [falha, informar] = useState("");
   const [acao, abrir] = useState<Acao>();
   const { toast, anunciar } = useToast();
   const filtrado = Boolean(filtros.nome || filtros.status);
   function concluir(texto?: string) {
     abrir(undefined);
     anunciar(texto || "");
-    if (texto || acao?.tipo !== "novo") buscar({ page: filtros.page });
+    if (texto || acao?.tipo === "editar") buscar({ page: filtros.page });
+  }
+
+  async function excluirAluno(aluno: Aluno) {
+    if (removendo || !await confirmar({
+      title: "Excluir aluno?", description: <>Excluir <strong>{aluno.nome}</strong>? Essa ação não pode ser desfeita.</>,
+      confirmLabel: "Confirmar exclusão", variant: "danger",
+    })) return;
+    remover(true);
+    informar("");
+    try {
+      await excluir(aluno);
+      concluir("Aluno excluído.");
+    } catch (e) {
+      informar(mensagem(e));
+      buscar({ page: filtros.page });
+    } finally {
+      remover(false);
+    }
   }
 
   return <>
@@ -31,6 +54,7 @@ export function Alunos() {
       <button className="primario" onClick={() => abrir({ tipo: "novo" })}><Plus /> Novo aluno</button>
     </div>
     {toast}
+    {falha && <p role="alert">{falha}</p>}
     <section className="lista" aria-label="Lista de alunos">
       <div className="flex flex-wrap gap-3 p-5">
         <label className="busca">
@@ -56,7 +80,7 @@ export function Alunos() {
           <table>
             <thead><tr><th>Aluno</th><th>Contato</th><th>Nível</th><th>Status</th><th className="text-right">Ações</th></tr></thead>
             <tbody>
-              {dados.itens.map(aluno => <Linha key={aluno.id} aluno={aluno} abrir={abrir} />)}
+              {dados.itens.map(aluno => <Linha key={aluno.id} aluno={aluno} abrir={abrir} excluir={removendo ? undefined : excluirAluno} />)}
             </tbody>
           </table>
           <div className="rodape">
@@ -71,7 +95,7 @@ export function Alunos() {
   </>;
 }
 
-function Linha({ aluno, abrir }: { aluno: Aluno; abrir: (acao: Acao) => void }) {
+function Linha({ aluno, abrir, excluir }: { aluno: Aluno; abrir: (acao: Acao) => void; excluir?: (aluno: Aluno) => void }) {
   return <tr>
     <td><div className="flex items-center gap-3">
       <span aria-hidden className="avatar" style={{ backgroundColor: aluno.cor + "24", borderColor: aluno.cor }}>{iniciais(aluno.nome)}</span>
@@ -82,7 +106,7 @@ function Linha({ aluno, abrir }: { aluno: Aluno; abrir: (acao: Acao) => void }) 
     <td><span className={`status ${aluno.status}`}>{situacoes[aluno.status]}</span></td>
     <td><div className="flex justify-end gap-1">
       <button className="icone" aria-label={`Editar ${aluno.nome}`} title="Editar" onClick={() => abrir({ tipo: "editar", aluno })}><Pencil /></button>
-      <button className="icone excluir" aria-label={`Excluir ${aluno.nome}`} title="Excluir" onClick={() => abrir({ tipo: "excluir", aluno })}><Trash2 /></button>
+      <button className="icone excluir" aria-label={`Excluir ${aluno.nome}`} title="Excluir" disabled={!excluir} onClick={() => excluir?.(aluno)}><Trash2 /></button>
     </div></td>
   </tr>;
 }

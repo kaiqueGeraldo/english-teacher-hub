@@ -98,6 +98,6 @@ class OperacionalTest {
 
     private DadosAluno inativar(boolean confirmar, Long revisao) {
         return new DadosAluno("Teste", "+12025550123", null, Nivel.A1, "Prática", "#abcdef",
-                StatusAluno.INATIVO, null, null, 0L, confirmar, revisao);
+                StatusAluno.INATIVO, null, null, 0L, confirmar, revisao, null, null);
     }
 }

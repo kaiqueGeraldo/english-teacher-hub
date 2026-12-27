@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useSaida } from "@/hooks/useSaida";
+import { Drawer, Modal } from "./Modal";
+import { useConfirm } from "./ConfirmModalProvider";
+import { useEffect, useState, type FormEvent } from "react";
 import { brasileira, deslocar, diaISO, dias, domingo, hojeSP } from "@/lib/datas";
 import Link from "next/link";
 import { Acompanhamento, Origens } from "./Acompanhamento";
@@ -16,14 +19,9 @@ const titulos = {
   remarcar: "Remarcar aula", cancelar: "Cancelar aula", alterar: "Alterar horário fixo", encerrar: "Encerrar horário fixo",
 };
 
-export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
-  const janela = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = janela.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
-
+export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props) {
+  const confirmar = useConfirm();
+  const { saindo, fechar } = useSaida(concluir, op.tipo === "aula" ? 160 : 140);
   const { semana, alunos, regras } = painel;
   const aula = op.tipo === "aula" ? op.aula : null;
   const regra = op.tipo === "regra" ? op.regra : regras.find(r => r.id === aula?.recorrenciaId);
@@ -124,10 +122,21 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
 
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (ocupado || antigo || aguardando) return;
+    if (ocupado || antigo || aguardando || saindo) return;
+    const requisicao = pedido(new FormData(e.currentTarget));
+    if (modo === "cancelar" || modo === "encerrar") {
+      const cancelar = modo === "cancelar";
+      if (!await confirmar({
+        title: cancelar ? "Cancelar aula?" : "Encerrar horário fixo?",
+        description: cancelar ? "O horário será liberado apenas nesta data." :
+          "As aulas deste fixo deixarão de ser geradas a partir de " + brasileira(corte) + ".",
+        cancelLabel: "Voltar", confirmLabel: cancelar ? "Confirmar cancelamento" : "Confirmar encerramento",
+        variant: "danger",
+      })) return;
+    }
     setOcupado(true);
     try {
-      await enviar(pedido(new FormData(e.currentTarget)), semana.revisao);
+      await enviar(requisicao, semana.revisao);
       fechar(acompanhamento ? aula!.data : modo === "grade" ? grade.vigenteDesde : modo === "cancelar" ? semana.inicio :
         modo === "alterar" || modo === "encerrar" ? corte : data);
     } catch (e) {
@@ -151,14 +160,12 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
     <button type="button" className={modo === valor ? "primario" : "neutro"} aria-pressed={modo === valor}
       onClick={() => { limpar(); setModo(valor); }}>{texto}</button>;
 
-  return <dialog className={aula ? "painel-aula" : undefined} ref={janela} aria-labelledby="editor-titulo" onCancel={e => {
-    e.preventDefault();
-    if (!ocupado) fechar();
-  }}>
+  const Janela = aula ? Drawer : Modal;
+  return <Janela tituloId="editor-titulo" saindo={saindo} onClose={() => { if (!ocupado) fechar(); }}>
     <form onSubmit={salvar}>
       <fieldset disabled={ocupado} className="editor">
         <div className="acoes justify-between">
-          <h2 id="editor-titulo">{titulos[modo]}</h2>
+          <h2 key={modo} className="entrada" id="editor-titulo">{titulos[modo]}</h2>
           {aula?.status === "REALIZADA" && <span className="status ATIVO">Realizada</span>}
           <button type="button" className="neutro" onClick={() => fechar()}>Fechar</button>
         </div>
@@ -239,9 +246,9 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
         <button className={modo === "cancelar" || modo === "encerrar" ? "perigo" : "primario"}
           disabled={antigo || aguardando || (acompanhamento && (!detalhe || (modo === "planejar" && !agendada))) || (excecao && !permitir)} type="submit">
           {modo === "planejar" ? "Salvar planejamento" : modo === "registrar" ?
-            (agendada ? "Concluir aula" : "Salvar correção") : modo === "cancelar" ? "Confirmar cancelamento" : modo === "encerrar" ? "Confirmar encerramento" : "Salvar"}
+            (agendada ? "Concluir aula" : "Salvar correção") : modo === "cancelar" ? "Revisar cancelamento" : modo === "encerrar" ? "Revisar encerramento" : "Salvar"}
         </button>
       </fieldset>
     </form>
-  </dialog>;
+  </Janela>;
 }

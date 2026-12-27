@@ -24,9 +24,9 @@ class DadosAlunoTest {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();
             var invalido = new DadosAluno("Nome", " ", "", Nivel.A1, "Objetivo", "azul",
-                    StatusAluno.ATIVO, null, null, null, null, null);
+                    StatusAluno.ATIVO, null, null, null, null, null, null, null);
             var valido = new DadosAluno(" Nome ", "+12025550123", "", Nivel.A1, "Objetivo", "#abcdef",
-                    StatusAluno.ATIVO, " ", null, null, null, null);
+                    StatusAluno.ATIVO, " ", null, null, null, null, null, null);
             assertEquals(2, validator.validate(invalido).size());
             assertTrue(validator.validate(valido).isEmpty());
             assertEquals("Nome", valido.nome());

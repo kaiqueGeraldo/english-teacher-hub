@@ -1,3 +1,4 @@
+import { usePresenca } from "@/hooks/usePresenca";
 import { useEffect, useState } from "react";
 
 export function useToast() {
@@ -8,7 +9,8 @@ export function useToast() {
     return () => clearTimeout(timer);
   }, [aviso]);
   const anunciar = (texto?: string) => definir(texto ? { texto } : undefined);
-  const toast = aviso && <div className="sucesso toast acoes" role="status">{aviso.texto}
+  const { conteudo, saindo } = usePresenca(aviso);
+  const toast = conteudo && <div data-saindo={saindo} inert={saindo} className="sucesso toast acoes" role="status">{conteudo.texto}
     <button className="icone" aria-label="Fechar aviso" onClick={() => anunciar()}>×</button></div>;
   return { anunciar, toast };
 }

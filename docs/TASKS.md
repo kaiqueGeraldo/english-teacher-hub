@@ -88,6 +88,31 @@ O fluxo de CI em Linux inclui as etapas integradas. A execução do CI remoto n�
 - Frontend aprovado em npm run lint, npm run typecheck, npm test (35 testes) e npm run build. git diff --check sem erros.
 - V1 a V4 preservadas, sem nova migration. Docker e Testcontainers não executados por solicitação do responsável. Persistência, rollback, concorrência em PostgreSQL e validação visual em navegador com API real ficam para a rodada integrada.
 
+## Fechamento funcional da v1
+
+Novas funcionalidades congeladas. Auditoria profunda aguarda aceite.
+
+- Compartilhamento em texto simples e evolução de nível no perfil. Uma consulta adicional por perfil recupera todos os marcos em ordem decrescente. O volume retornado cresce com o histórico do aluno. A exclusão de um marco preserva o nível atual.
+- Conferência estática da entidade EvolucaoNivel com a V5. V1 a V4 intactas. CI atualizado para cinco migrations.
+
+| Coluna | Java | PostgreSQL | Aceita null |
+| --- | --- | --- | --- |
+| id | UUID gerado | UUID PK | Não |
+| aluno_id | UUID | UUID FK com ON DELETE CASCADE | Não |
+| nivel_anterior | Nivel como string, comprimento 2 | VARCHAR(2) | Não |
+| nivel_novo | Nivel como string, comprimento 2 | VARCHAR(2) | Não |
+| data_mudanca | LocalDate | DATE com padrão em America/Sao_Paulo | Não |
+| observacao | String, comprimento 500 | VARCHAR(500) | Sim |
+| criado_em | Instant | TIMESTAMPTZ | Não |
+
+- JDK 21 isolado e Maven offline com package. JAR gerado e 32 testes aprovados em DadosAlunoTest, JwtServiceTest, FatiaUmMvcTest, CalendarioTest, AcompanhamentoTest, OperacionalTest, GradeServiceTest e EvolucaoNivelTest.
+- Node 24. Lint, typecheck, 38 testes Vitest e build de produção aprovados.
+- Cenário Testcontainers compilado em FatiaUmIntegracaoTest para registro, correção, nível inalterado, ordenação, exclusão por aluno, restrições e cascata. Docker e Testcontainers não executados por solicitação do responsável. Pendentes aplicação da V5, Hibernate validate, integração PostgreSQL, inicialização e navegador com API real.
+
+### Correção da preparação dos testes após a V5
+
+Na execução local do responsável, os cinco testes de FatiaUmIntegracaoTest passaram, incluindo a evolução de nível. Os 17 erros de FatiaDoisIntegracaoTest ocorreram na preparação por falta de evolucao_nivel no TRUNCATE de aluno. A limpeza agora inclui as duas tabelas explicitamente. Após a correção, Maven package com JDK 21 recompilou os testes e aprovou os 32 casos unitários e MVC. A repetição de verify com PostgreSQL real permanece pendente.
+
 ## Verificação de entrega
 
 Por fatia, executar Maven verify com JDK 21 e Testcontainers PostgreSQL, instalação npm pelo lockfile com Node 24, lint, typecheck, testes unitários e de componentes, build e Playwright integrado com banco descartável. Conferir desktop, celular, teclado e datas em navegador com fuso diferente de São Paulo. Validar Compose e inicialização sem dados de demonstração por padrão. Registrar falhas e limitações no relatório da entrega.

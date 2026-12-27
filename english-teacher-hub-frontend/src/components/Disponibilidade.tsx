@@ -1,3 +1,4 @@
+import { useConfirm } from "./ConfirmModalProvider";
 import { useState } from "react";
 import { brasileira, deslocar, dias, horas, umaHora } from "@/lib/datas";
 import type { Faixa, Grade, Horario, Tipo } from "@/types/agenda";
@@ -26,7 +27,7 @@ export function Disponibilidade({ grade, mudar, grades, atual, excluir, desatual
   excluir: (id: string) => void; desatualizada: boolean;
 }) {
   const [rascunho, guardar] = useState(grade);
-  const [confirmar, confirmarExclusao] = useState<string>();
+  const confirmar = useConfirm();
   const futuras = grades.filter(g => g.vigenteDesde > atual);
   const minimo = deslocar(atual, 7);
   let sugestao = minimo;
@@ -80,22 +81,20 @@ export function Disponibilidade({ grade, mudar, grades, atual, excluir, desatual
       {futuras.map(f => <div className="acoes justify-between" key={f.id}>
         <span className="muted">{brasileira(f.vigenteDesde)} · {f.inicio} – {f.fim}</span>
         <div className="acoes">
-          {confirmar === f.id ? <>
-            <button type="button" className="neutro" onClick={() => confirmarExclusao(undefined)}>Cancelar</button>
-            <button type="button" className="perigo" disabled={desatualizada}
-              onClick={() => excluir(f.id!)}>Confirmar exclusão</button>
-          </> : <>
-            <button type="button" className="neutro" onClick={() => {
-              guardar(grade);
-              confirmarExclusao(undefined);
-              mudar(f);
-            }}>Editar</button>
-            <button type="button" className="neutro excluir" disabled={desatualizada}
-              onClick={() => confirmarExclusao(f.id)}>Excluir</button>
-          </>}
+          <button type="button" className="neutro" onClick={() => {
+            guardar(grade);
+            mudar(f);
+          }}>Editar</button>
+          <button type="button" className="neutro excluir" disabled={desatualizada}
+            onClick={async () => {
+              if (await confirmar({
+                title: "Excluir grade de " + brasileira(f.vigenteDesde) + "?",
+                description: "A disponibilidade anterior voltará a valer. Alterações não salvas serão descartadas.",
+                confirmLabel: "Confirmar exclusão", variant: "danger",
+              })) excluir(f.id!);
+            }}>Excluir</button>
         </div>
       </div>)}
-      {confirmar && <p className="muted">A disponibilidade anterior voltará a valer. Alterações não salvas serão descartadas.</p>}
     </section>}
   </>;
 }

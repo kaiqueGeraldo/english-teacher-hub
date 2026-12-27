@@ -17,7 +17,7 @@ export function WhatsApp({ original }: { original?: string | null }) {
   return <div className="col-span-full grid items-start gap-3 sm:grid-cols-2">
     <label>País do WhatsApp<span className="flex gap-2 items-center min-w-0">
       <Bandeira aria-hidden="true" className="w-7 shrink-0 rounded-sm" />
-      <select value={pais} onChange={e => {
+      <select className="pais" value={pais} onChange={e => {
       selecionar(e.target.value as CountryCode);
       mudar("");
     }}>

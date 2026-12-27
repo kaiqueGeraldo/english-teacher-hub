@@ -1,3 +1,4 @@
+import { usePresenca } from "@/hooks/usePresenca";
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { brasileira, deslocar, dias, domingo } from "@/lib/datas";
@@ -9,6 +10,7 @@ export function SeletorSemana({ inicio, hoje, navegar }: {
   inicio: string; hoje: string; navegar: (data: string) => void;
 }) {
   const [aberto, abrir] = useState(false);
+  const { conteudo, saindo } = usePresenca(aberto || undefined);
   const [mes, mudar] = useState(inicio.slice(0, 7) + "-01");
   const raiz = useRef<HTMLDivElement>(null);
   const gatilho = useRef<HTMLButtonElement>(null);
@@ -45,7 +47,7 @@ export function SeletorSemana({ inicio, hoje, navegar }: {
         onClick={() => { mudar(inicio.slice(0, 7) + "-01"); abrir(!aberto); }}>
         <CalendarDays /><span aria-live="polite">{periodo(inicio)}</span><ChevronDown />
       </button>
-      {aberto && <div className="seletor lista" role="dialog" aria-label="Escolher semana">
+      {conteudo && <div data-saindo={saindo} inert={saindo} aria-hidden={saindo} className="seletor lista" role="dialog" aria-label="Escolher semana">
         <div className="acoes justify-between">
           <button className="icone" aria-label="Mês anterior" onClick={() => mudar(deslocar(mes, -1).slice(0, 7) + "-01")}><ChevronLeft /></button>
           <strong className="first-letter:uppercase" aria-live="polite">{formato.format(new Date(mes + "T12:00:00"))}</strong>

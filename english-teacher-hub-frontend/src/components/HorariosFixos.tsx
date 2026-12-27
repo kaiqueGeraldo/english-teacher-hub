@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useSaida } from "@/hooks/useSaida";
+import { Modal } from "./Modal";
+import { useState } from "react";
 import { Repeat2, X } from "lucide-react";
 import { brasileira, deslocar, dias } from "@/lib/datas";
 import type { Painel, Regra } from "@/types/agenda";
@@ -15,9 +17,12 @@ export function LinhaFixa({ regra: r }: { regra: Regra }) {
 }
 
 export function HorariosFixos({ painel, editar }: { painel: Painel; editar: (r: Regra) => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [busca, buscar] = useState("");
   const [aberto, abrir] = useState(false);
+  const { saindo, fechar } = useSaida((regra?: Regra) => {
+    abrir(false);
+    if (regra) editar(regra);
+  });
   const grupos = new Map<string, Regra[]>();
   if (aberto) for (const r of painel.regras) {
     const grupo = grupos.get(r.alunoId) ?? [];
@@ -29,19 +34,18 @@ export function HorariosFixos({ painel, editar }: { painel: Painel; editar: (r: 
     <button className="neutro" onClick={() => {
       buscar("");
       abrir(true);
-      dialog.current?.showModal();
     }}><Repeat2 />Horários fixos ({painel.regras.length})</button>
-    <dialog ref={dialog} aria-labelledby="fixos" onClose={() => abrir(false)}>
+    {aberto && <Modal tituloId="fixos" saindo={saindo} onClose={() => fechar()}>
       <div className="acoes justify-between mb-3"><h2 id="fixos">Horários fixos</h2>
-        <button className="icone" aria-label="Fechar" onClick={() => dialog.current?.close()}><X /></button></div>
+        <button className="icone" aria-label="Fechar" onClick={() => fechar()}><X /></button></div>
       <input type="search" placeholder="Buscar por aluno" aria-label="Buscar por aluno" value={busca}
         onChange={e => buscar(e.target.value)} />
       {!alunos.length && <p className="muted mt-4">{busca ? "Nenhum aluno encontrado." : "Use Nova aula e Toda semana para criar um horário."}</p>}
       {alunos.map(a => <section className="mt-4 space-y-2" key={a.id}>
         <h3 className="font-semibold wrap-anywhere"><Link className="hover:underline text-(--green)" href={"/alunos/" + a.id}>{a.nome}</Link></h3>
         {grupos.get(a.id)?.map(r => <button key={r.id} className="neutro w-full text-left justify-start!"
-          onClick={() => { dialog.current?.close(); editar(r); }}><LinhaFixa regra={r} /></button>)}
+          onClick={() => fechar(r)}><LinhaFixa regra={r} /></button>)}
       </section>)}
-    </dialog>
+    </Modal>}
   </>;
 }

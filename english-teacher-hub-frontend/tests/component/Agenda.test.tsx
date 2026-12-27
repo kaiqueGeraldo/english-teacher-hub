@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { ConfirmModalProvider } from "@/components/ConfirmModalProvider";
+import { cleanup, render as montar, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Materiais } from "@/components/Acompanhamento";
 import { CopiarLivres } from "@/components/CopiarLivres";
@@ -14,6 +15,8 @@ import { QuadroSemana } from "@/components/Semana";
 import { proposta } from "@/components/Disponibilidade";
 import type { Aula, Painel, Operacao } from "@/types/agenda";
 import { deslocar } from "@/lib/datas";
+
+const render = (ui: React.ReactElement) => montar(ui, { wrapper: ConfirmModalProvider });
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
@@ -87,7 +90,7 @@ it("preserva o formulário e só reenvia após revisão manual", async () => {
 });
 
 it("só cria links explícitos HTTP e HTTPS nos materiais", () => {
-  render(<Materiais texto="javascript:alert(1) //teste.invalid https://a.invalid http://b.invalid data:text/plain,teste" />);
+  render(<Materiais texto="javascript:void(0) //teste.invalid https://a.invalid http://b.invalid data:text/plain,teste" />);
   const links = screen.getAllByRole("link") as HTMLAnchorElement[];
   expect(links.map(l => l.hostname)).toEqual(["a.invalid", "b.invalid"]);
   for (const link of links) {
@@ -181,23 +184,50 @@ it("consulta a semana seguinte na prévia e só copia após comando explícito",
   await user.type(screen.getByDisplayValue("Mensagem original"), " editada");
   await user.click(screen.getByText("Resumo visual"));
   expect(escrever).not.toHaveBeenCalled();
-  await user.click(screen.getByText("Copiar para WhatsApp"));
+  await user.click(screen.getByText("Copiar texto"));
   expect(escrever).toHaveBeenCalledWith("Mensagem original editada");
   expect(screen.getByRole("status").textContent).toContain("copiados");
-  await user.click(screen.getByText("Copiar para WhatsApp"));
+  await user.click(screen.getByText("Copiar texto"));
   expect(screen.getByRole("status").textContent).toContain("manualmente");
+});
+
+it("remove um marco apenas após confirmar e mantém o nível atual", async () => {
+  const user = userEvent.setup();
+  const perfil = { aluno: { id: "a", nome: "Teste", nivel: "A2" }, contadores: {}, recorrencias: [],
+    ultimasDificuldades: [], evolucoesNivel: [] };
+  const enviar = vi.fn()
+    .mockResolvedValueOnce(Response.json({ ...perfil, evolucoesNivel: [
+      { id: "m", nivelAnterior: "A1", nivelNovo: "A2", dataMudanca: "2026-12-27", observacao: "Marco" },
+    ] }))
+    .mockResolvedValueOnce(Response.json({ page: 0, total: 0, itens: [] }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json(perfil));
+  vi.stubGlobal("fetch", enviar);
+  render(<PerfilAluno id="a" />);
+  expect(await screen.findByText("A1 → A2")).toBeTruthy();
+  expect(screen.getByText("Marco")).toBeTruthy();
+  expect(screen.getByText("27/12/2026")).toBeTruthy();
+  const botao = screen.getByRole("button", { name: /Remover mudança/ });
+  await user.click(botao);
+  await user.click(screen.getByText("Cancelar"));
+  expect(enviar).toHaveBeenCalledTimes(2);
+  await user.click(botao);
+  await user.click(screen.getByText("Remover"));
+  expect(enviar).toHaveBeenCalledWith("/api/alunos/a/evolucoes-nivel/m", expect.objectContaining({ method: "DELETE" }));
+  expect(await screen.findByText(/Nível atual: A2/)).toBeTruthy();
 });
 
 it("mostra plano, reforços e pagina o histórico", async () => {
   const user = userEvent.setup();
   vi.stubGlobal("fetch", vi.fn()
-    .mockResolvedValueOnce(Response.json({ aluno: { nome: "Teste" }, contadores: { realizadas: 2, pendentes: 1, remarcadas: 0 }, recorrencias: [],
+    .mockResolvedValueOnce(Response.json({ aluno: { nome: "Teste", nivel: "A1" }, evolucoesNivel: [], contadores: { realizadas: 2, pendentes: 1, remarcadas: 0 }, recorrencias: [],
       proximaAula: { ...aula, planejamento: { tema: "Conversação" } },
       ultimasDificuldades: [{ data, dificuldades: "Pretérito", categorias: ["Grammar"] }] }))
     .mockResolvedValueOnce(Response.json({ page: 0, size: 1, total: 2, itens: [aula] }))
     .mockResolvedValueOnce(Response.json({ page: 1, size: 1, total: 2, itens: [{ ...aula, status: "CANCELADA" }] })));
   render(<PerfilAluno id="a" />);
   expect(await screen.findByText(/Conversação/)).toBeTruthy();
+  expect(screen.getByText(/Nenhuma mudança de nível registrada. Nível atual: A1/)).toBeTruthy();
   expect(screen.getByText("Pretérito")).toBeTruthy();
   expect(screen.getByText("Pendente")).toBeTruthy();
   await user.click(screen.getByText("Próxima"));

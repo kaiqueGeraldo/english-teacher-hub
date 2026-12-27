@@ -228,9 +228,9 @@ public class SessaoService {
         var dias = new ArrayList<DiaLivre>();
         var formato = java.time.format.DateTimeFormatter.ofPattern("dd/MM");
         var nomes = List.of("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo");
-        var texto = new StringBuilder("Olá! Estes são meus *horários livres de ")
+        var texto = new StringBuilder("Olá! Estes são meus horários livres de ")
                 .append(semana.inicio().format(formato)).append(" a ")
-                .append(semana.inicio().plusDays(6).format(formato)).append("* (horário de Brasília).");
+                .append(semana.inicio().plusDays(6).format(formato)).append(" (horário de Brasília).");
         for (var dia : semana.dias()) {
             var vagas = new ArrayList<Vaga>();
             for (var bloco : dia.blocos()) {
@@ -242,8 +242,8 @@ public class SessaoService {
             }
             if (vagas.isEmpty()) continue;
             dias.add(new DiaLivre(dia.data(), vagas));
-            texto.append("\n\n*").append(nomes.get(dia.data().getDayOfWeek().getValue() - 1))
-                    .append(" (").append(dia.data().format(formato)).append(")*");
+            texto.append("\n\n").append(nomes.get(dia.data().getDayOfWeek().getValue() - 1))
+                    .append(" (").append(dia.data().format(formato)).append(")");
             for (var vaga : vagas)
                 texto.append("\n• ").append(vaga.inicio()).append(" às ").append(vaga.fim());
         }

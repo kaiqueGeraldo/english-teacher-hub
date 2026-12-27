@@ -3,6 +3,7 @@ package com.englishteacherhub.api.service.agenda;
 import com.englishteacherhub.api.domain.agenda.*;
 import com.englishteacherhub.api.domain.agenda.DadosAgenda.*;
 import com.englishteacherhub.api.domain.aluno.Aluno;
+import com.englishteacherhub.api.domain.aluno.EvolucaoNivelRepository;
 import java.time.*;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,7 @@ public class PerfilService {
     private final ControleAgenda controle;
     private final AgendaRepository banco;
     private final HistoricoRepository historicos;
+    private final EvolucaoNivelRepository evolucoes;
 
     public Perfil perfil(UUID id) {
         var aluno = controle.buscar(Aluno.class, id);
@@ -32,7 +34,8 @@ public class PerfilService {
             return new Reforco(s.getData(), relato.dificuldades(), relato.categorias());
         }).toList();
         return new Perfil(aluno, banco.revisao(), aula == null ? null : montar(aula, aluno, null, plano, null,
-                false, historicos.origens(List.of(aula)), agora), reforcos, regras, historicos.contadores(id, agora));
+                false, historicos.origens(List.of(aula)), agora), reforcos, regras, historicos.contadores(id, agora),
+                evolucoes.findByAlunoIdOrderByDataMudancaDescCriadoEmDesc(id));
     }
 
     static Sessao proxima(LocalDateTime agora, List<Recorrencia> regras, List<Sessao> futuras) {

@@ -54,6 +54,7 @@ test("agenda semanal com rolagem interna e navegação", async ({ page }, info) 
   await expect(editor).toBeHidden();
   await quadro.getByRole("button", { name: "Bruno Seixas, " + data + ", 11:00 – 12:00" }).click();
   await botao(page, "Cancelar aula").click();
+  await botao(page, "Revisar cancelamento").click();
   await botao(page, "Confirmar cancelamento").click();
   await expect(editor).toBeHidden();
   await expect(botao(page, "Intervalo, " + data + ", 11:00 – 11:30")).toBeVisible();
@@ -81,7 +82,18 @@ test("acesso privado, origem, sessão e saída", async ({ page, context }) => {
   expect(Math.abs((cookie?.expires ?? 0) - Date.now() / 1000 - 86400)).toBeLessThan(60);
   expect(await page.evaluate(() => document.cookie.includes("eth_session"))).toBe(false);
   expect((await page.request.get("/api/auth/user")).status()).toBe(200);
+  const posicao = () => page.locator("header .container-app").evaluate(el => el.getBoundingClientRect().left);
+  const antes = await posicao();
   await botao(page, "Sair").click();
+  const confirmacao = page.getByRole("dialog", { name: "Sair da conta?" });
+  await expect(confirmacao).toBeVisible();
+  expect(await posicao()).toBe(antes);
+  await confirmacao.getByRole("button", { name: "Cancelar" }).click();
+  await expect(confirmacao).toBeHidden();
+  expect(await posicao()).toBe(antes);
+  expect((await lerCookie())?.value === cookie?.value).toBe(true);
+  await botao(page, "Sair").click();
+  await confirmacao.getByRole("button", { name: "Sair" }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect(await lerCookie()).toBeUndefined();
   expect((await page.request.get("/api/auth/user")).status()).toBe(401);
@@ -104,6 +116,14 @@ test("paginação, filtros, edição concorrente e exclusão", async ({ page }, 
 
   await botao(page, "Novo aluno").click();
   const janela = page.getByRole("dialog");
+  if (await page.evaluate(() => CSS.supports("appearance", "base-select") && CSS.supports("selector(:open)"))) {
+    const pais = janela.getByLabel("País do WhatsApp");
+    await pais.click();
+    await expect.poll(() => pais.evaluate(el => el.matches(":open"))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => pais.evaluate(el => el.matches(":open"))).toBe(false);
+    await expect(janela).toBeVisible();
+  }
   await janela.getByLabel(/^Nome/).fill(nome);
   await janela.getByLabel(/^E-mail/).fill("aluno@example.invalid");
   const objetivo = janela.getByLabel(/^Objetivo/);

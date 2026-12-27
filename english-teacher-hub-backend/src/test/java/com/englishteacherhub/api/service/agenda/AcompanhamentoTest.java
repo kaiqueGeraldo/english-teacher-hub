@@ -21,9 +21,9 @@ class AcompanhamentoTest {
         assertEquals(List.of(new Vaga(hora.plusMinutes(30), hora.plusMinutes(90)),
                 new Vaga(hora.plusHours(2), hora.plusMinutes(150))), vagas.dias().getFirst().faixas());
         assertEquals("""
-                Olá! Estes são meus *horários livres de 27/12 a 02/01* (horário de Brasília).
+                Olá! Estes são meus horários livres de 27/12 a 02/01 (horário de Brasília).
 
-                *Domingo (27/12)*
+                Domingo (27/12)
                 • 08:30 às 09:30
                 • 10:00 às 10:30
 

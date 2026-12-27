@@ -32,6 +32,7 @@ export type Detalhe = Aula & { id: string | null; planejamento: Plano | null; re
   remarcadaDeId: string | null; destinoId: string | null };
 export type Perfil = { aluno: import("./aluno").Aluno; revisao: number; proximaAula: Detalhe | null;
   ultimasDificuldades: { data: string; dificuldades: string; categorias: Registro["categorias"] }[];
+  evolucoesNivel: import("./aluno").EvolucaoNivel[];
   contadores: { realizadas: number; pendentes: number; remarcadas: number };
   recorrencias: Regra[] };
 export type Historico = { itens: Detalhe[]; page: number; size: number; total: number };

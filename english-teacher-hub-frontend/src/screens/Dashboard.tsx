@@ -108,7 +108,7 @@ export function Dashboard() {
         </div>
         <p className="muted">{preparar ? "Próximos 7 dias" : r.pendenciasRegistro > itens.length ? "10 pendências mais recentes" : "Mais recentes primeiro"}</p>
         {!itens.length && <p className="mt-3">{preparar ? "Nenhuma aula sem plano neste período." : "Registros em dia."}</p>}
-        <div className="fila-aulas"><Aulas itens={itens} /></div>
+        <div key={String(preparar)} className="fila-aulas entrada"><Aulas itens={itens} /></div>
       </section>
     </div>
   </div>;

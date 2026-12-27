@@ -34,12 +34,27 @@ class FatiaUmMvcTest {
     @Autowired PasswordEncoder encoder;
     @MockitoBean ProfessorRepository professores;
     @MockitoBean AlunoRepository alunos;
+    @MockitoBean EvolucaoNivelRepository evolucoes;
     @MockitoBean ControleAgenda controle;
     @MockitoBean GradeService grades;
     @MockitoBean RecorrenciaService regras;
     @MockitoBean SessaoService sessoes;
     @MockitoBean PerfilService perfis;
     @MockitoBean DashboardService dashboard;
+
+    @Test void validaLimiteEExclusaoDeEvolucao() throws Exception {
+        var aluno = UUID.randomUUID();
+        var id = UUID.randomUUID();
+        var bearer = "Bearer " + jwt.emitir();
+        var rota = "/alunos/" + aluno + "/evolucoes-nivel/" + id;
+        mvc.perform(put("/alunos/" + aluno).header("Authorization", bearer).contentType("application/json")
+                .content(mapper.writeValueAsString(java.util.Map.of("observacaoNivel", "x".repeat(501)))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.campos.observacaoNivel").exists());
+        mvc.perform(delete(rota)).andExpect(status().isUnauthorized());
+        when(evolucoes.excluir(aluno, id)).thenReturn(1, 0);
+        mvc.perform(delete(rota).header("Authorization", bearer)).andExpect(status().isNoContent());
+        mvc.perform(delete(rota).header("Authorization", bearer)).andExpect(status().isNotFound());
+    }
 
     @Test void inicioEPreviaExigemAutenticacao() throws Exception {
         var id = UUID.randomUUID();

@@ -16,6 +16,15 @@ export type DadosAluno = {
   observacoesCombinado: string | null;
 };
 
+export type EdicaoAluno = DadosAluno & { registrarEvolucaoNivel?: boolean; observacaoNivel?: string };
+export type EvolucaoNivel = {
+  id: string;
+  nivelAnterior: DadosAluno["nivel"];
+  nivelNovo: DadosAluno["nivel"];
+  dataMudanca: string;
+  observacao: string | null;
+};
+
 export type Aluno = DadosAluno & { id: string; versao: number };
 export type Pagina = { itens: Aluno[]; total: number; page: number; size: number };
 export type Filtros = { nome: string; status: Status | ""; page: number };

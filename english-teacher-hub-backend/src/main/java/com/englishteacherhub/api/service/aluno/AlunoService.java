@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AlunoService {
     private final AlunoRepository alunos;
     private final ControleAgenda controle;
+    private final EvolucaoNivelRepository evolucoes;
 
     public record Pagina(List<Aluno> itens, int page, int size, long total) {}
 
@@ -50,6 +51,10 @@ public class AlunoService {
         var agenda = controle.travar();
         var aluno = validarVersao(id, dados.versao());
         controle.validarAluno(agenda, aluno, dados);
+        if (aluno.getNivel() != dados.nivel() && !Boolean.FALSE.equals(dados.registrarEvolucaoNivel())) {
+            evolucoes.save(new EvolucaoNivel(id, aluno.getNivel(), dados.nivel(), dados.observacaoNivel(),
+                    java.time.Instant.now()));
+        }
         aluno.atualizar(dados);
         alunos.flush();
         return aluno;
@@ -63,6 +68,13 @@ public class AlunoService {
         alunos.delete(aluno);
         agenda.avancar();
         alunos.flush();
+    }
+
+    @Transactional
+    public void excluirEvolucao(UUID alunoId, UUID evolucaoId) {
+        if (evolucoes.excluir(alunoId, evolucaoId) == 0) {
+            throw new ErroApi(HttpStatus.NOT_FOUND, "EVOLUCAO_NAO_ENCONTRADA", "Mudança de nível não encontrada.");
+        }
     }
 
     private Aluno validarVersao(UUID id, Long versao) {

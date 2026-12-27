@@ -49,7 +49,7 @@ class FatiaDoisIntegracaoTest {
     long rev() { return grades.listar().revisao(); }
 
     DadosAluno dados(String nome, StatusAluno status, Long versao) {
-        return new DadosAluno(nome, "+12025550123", null, Nivel.A1, "Prática", "#abcdef", status, null, null, versao, null, null);
+        return new DadosAluno(nome, "+12025550123", null, Nivel.A1, "Prática", "#abcdef", status, null, null, versao, null, null, null, null);
     }
 
     Disponibilidade grade(LocalDate data, int fim) {
@@ -63,7 +63,10 @@ class FatiaDoisIntegracaoTest {
     }
 
     @BeforeEach void preparar() {
-        jdbc.execute("truncate table registro_categoria, registro, planejamento, sessao, recorrencia, faixa, grade, aluno");
+        jdbc.execute("""
+                truncate table registro_categoria, registro, planejamento, sessao, recorrencia,
+                               faixa, grade, evolucao_nivel, aluno
+                """);
         aluno = alunos.criar(dados("Teste", StatusAluno.ATIVO, null)).getId();
         grades.salvar(null, grade(domingo, 21));
     }
@@ -96,7 +99,7 @@ class FatiaDoisIntegracaoTest {
         var antes = alunos.impacto(aluno);
         // Força falha de persistência depois de modificar as entidades sob a trava.
         var invalido = new DadosAluno("Teste", "+12025550123", null, Nivel.A1, null, "#abcdef",
-                StatusAluno.PAUSADO, null, null, alunos.consultar(aluno).getVersao(), true, antes.revisao());
+                StatusAluno.PAUSADO, null, null, alunos.consultar(aluno).getVersao(), true, antes.revisao(), null, null);
         assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> alunos.atualizar(aluno, invalido));
         assertEquals(antes, alunos.impacto(aluno));
         assertEquals(StatusAluno.ATIVO, alunos.consultar(aluno).getStatus());
@@ -130,7 +133,7 @@ class FatiaDoisIntegracaoTest {
 
     private DadosAluno pausa(Long versao, long revisao) {
         return new DadosAluno("Teste", "+12025550123", null, Nivel.A1, "Prática", "#abcdef",
-                StatusAluno.PAUSADO, null, null, versao, true, revisao);
+                StatusAluno.PAUSADO, null, null, versao, true, revisao, null, null);
     }
 
     @Test void loteAtomicoComUmaRevisao() {

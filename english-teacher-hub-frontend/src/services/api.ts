@@ -1,4 +1,4 @@
-import type { Aluno, DadosAluno, Filtros, Pagina, Professor } from "@/types/aluno";
+import type { Aluno, EdicaoAluno, Filtros, Pagina, Professor } from "@/types/aluno";
 
 export class ErroApi extends Error {
   constructor(public codigo: string, mensagem: string, public campos?: Record<string, string>,
@@ -38,8 +38,10 @@ export function listar({ nome, status, page }: Filtros, signal: AbortSignal) {
 export const obter = (id: string) => api<Aluno>(`alunos/${id}`);
 export type Impacto = { revisao: number; recorrencias: number; aulasFuturas: number; comPlanejamento: number };
 export const impacto = (id: string) => api<Impacto>(`alunos/${id}/impacto-inativacao`);
-export const salvar = (dados: DadosAluno, atual?: Aluno, revisao?: number) => atual
+export const salvar = (dados: EdicaoAluno, atual?: Aluno, revisao?: number) => atual
   ? api<Aluno>(`alunos/${atual.id}`, "PUT", { ...dados, versao: atual.versao, revisao, encerrarVinculosFuturos: revisao === undefined ? undefined : true })
   : api<Aluno>("alunos", "POST", dados);
+export const excluirEvolucao = (alunoId: string, id: string) =>
+  api<void>(`alunos/${alunoId}/evolucoes-nivel/${id}`, "DELETE");
 export const excluir = ({ id, versao }: Aluno) =>
   api<void>(`alunos/${id}?versao=${versao}`, "DELETE");

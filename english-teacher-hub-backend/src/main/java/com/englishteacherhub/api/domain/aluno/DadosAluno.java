@@ -14,10 +14,13 @@ public record DadosAluno(
         @Size(max = 5000, message = "Use no máximo {max} caracteres.") String observacoesCombinado,
         @PositiveOrZero(message = "A versão não pode ser negativa.") Long versao,
         Boolean encerrarVinculosFuturos,
-        @PositiveOrZero Long revisao
+        @PositiveOrZero Long revisao,
+        Boolean registrarEvolucaoNivel,
+        @Size(max = 500, message = "Use no máximo {max} caracteres.") String observacaoNivel
 ) {
     public DadosAluno {
         nome = limpar(nome);
+        observacaoNivel = limpar(observacaoNivel);
         whatsapp = limpar(whatsapp);
         email = limpar(email);
         objetivo = limpar(objetivo);

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useSaida } from "@/hooks/useSaida";
+import { Modal } from "./Modal";
 import { Copy, Share2, X } from "lucide-react";
 import { brasileira, deslocar, dias, diaISO } from "@/lib/datas";
 import { livres } from "@/services/agenda";
@@ -14,20 +16,15 @@ export function CopiarLivres({ inicio }: { inicio: string }) {
 }
 
 function Previa({ inicio, mostrar }: { inicio: string; mostrar: (data?: string) => void }) {
-  const janela = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = janela.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
-  return <dialog className="compartilhar" ref={janela} aria-labelledby="compartilhar" onCancel={() => mostrar()}>
+  const { saindo, fechar } = useSaida(() => mostrar());
+  return <Modal className="compartilhar" tituloId="compartilhar" saindo={saindo} onClose={fechar}>
     <div className="acoes justify-between">
       <h2 id="compartilhar">Compartilhar horários livres</h2>
-      <button className="icone" aria-label="Fechar" onClick={() => mostrar()}><X /></button>
+      <button className="icone" aria-label="Fechar" onClick={fechar}><X /></button>
     </div>
     <p className="muted my-3">Horário de Brasília · Apenas vagas que ainda não começaram.</p>
     <Mensagem key={inicio} inicio={inicio} proxima={() => mostrar(deslocar(inicio, 7))} />
-  </dialog>;
+  </Modal>;
 }
 
 function Mensagem({ inicio, proxima }: { inicio: string; proxima: () => void }) {
@@ -69,7 +66,7 @@ function Mensagem({ inicio, proxima }: { inicio: string; proxima: () => void }) 
       <button className="chip" aria-pressed={!editar} onClick={() => alternar(false)}>Resumo visual</button>
       <button className="chip" disabled={!dados} aria-pressed={editar} onClick={() => alternar(true)}>Editar texto</button>
     </div>
-    <div className="corpo-previa">
+    <div key={String(editar)} className="corpo-previa entrada">
       {erro ? <p role="alert">{erro}</p> : !dados ? <p role="status">Consultando horários…</p> :
         editar ? <textarea aria-label="Texto para copiar" ref={campo} rows={10} value={texto}
           onChange={e => { escrever(e.target.value); avisar(undefined); }} /> :
@@ -86,7 +83,7 @@ function Mensagem({ inicio, proxima }: { inicio: string; proxima: () => void }) 
     <footer className="acoes justify-between pt-3 border-t border-(--line)">
       <span role="status" className="muted">{aviso || (rascunho !== undefined && "Texto editado")}</span>
       <button className="primario" disabled={!dados?.dias.length || !texto.trim()} onClick={copiar}>
-        <Copy />Copiar para WhatsApp</button>
+        <Copy />Copiar texto</button>
     </footer>
   </>;
 }

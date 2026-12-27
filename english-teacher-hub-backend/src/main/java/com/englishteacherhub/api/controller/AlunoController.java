@@ -57,6 +57,12 @@ public class AlunoController {
         return alunos.atualizar(id, dados);
     }
 
+    @DeleteMapping("/{alunoId}/evolucoes-nivel/{evolucaoId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void excluirEvolucao(@PathVariable UUID alunoId, @PathVariable UUID evolucaoId) {
+        alunos.excluirEvolucao(alunoId, evolucaoId);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void excluir(@PathVariable UUID id, @RequestParam @Min(0) long versao) {

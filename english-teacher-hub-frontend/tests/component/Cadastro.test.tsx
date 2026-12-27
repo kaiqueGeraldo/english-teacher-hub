@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { ConfirmModalProvider } from "@/components/ConfirmModalProvider";
+import { cleanup, render as montar, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Cadastro } from "@/components/Cadastro";
 import type { Aluno } from "@/types/aluno";
+
+const render = (ui: React.ReactElement) => montar(ui, { wrapper: ConfirmModalProvider });
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
@@ -15,6 +18,33 @@ const aluno: Aluno = {
   id: "aluno", versao: 0, nome: "Aluno Teste", status: "ATIVO", nivel: "A2", objetivo: "Viajar",
   cor: "#123456", email: "aluno@example.invalid", whatsapp: null, observacoes: null, observacoesCombinado: null,
 };
+
+it.each([true, false])("envia a opção de histórico somente se o nível mudar (%s)", async registrar => {
+  const user = userEvent.setup();
+  const enviar = vi.fn().mockResolvedValueOnce(Response.json(aluno));
+  vi.stubGlobal("fetch", enviar);
+  render(<Cadastro acao={{ tipo: "editar", aluno }} concluir={vi.fn()} />);
+  const nivel = screen.getByLabelText("Nível");
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  await user.selectOptions(nivel, "B1");
+  await user.selectOptions(nivel, "A2");
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  await user.selectOptions(nivel, "B1");
+  const opcao = screen.getByRole("checkbox", { name: /Registrar mudança/ });
+  expect((opcao as HTMLInputElement).checked).toBe(true);
+  const campo = screen.getByLabelText(/Motivo/);
+  expect(campo.getAttribute("maxlength")).toBe("500");
+  await user.type(campo, "Marco");
+  expect(screen.getByText("5/500")).toBeTruthy();
+  if (!registrar) {
+    await user.click(opcao);
+    expect(screen.queryByLabelText(/Motivo/)).toBeNull();
+  }
+  await user.click(screen.getByText("Salvar"));
+  const dados = JSON.parse(enviar.mock.calls[0][1].body);
+  expect(dados).toMatchObject({ nivel: "B1", registrarEvolucaoNivel: registrar });
+  expect(dados.observacaoNivel).toBe(registrar ? "Marco" : undefined);
+});
 
 it("impede cadastro sem contato", async () => {
   const user = userEvent.setup();

@@ -1,17 +1,18 @@
 "use client";
 
-import { CircleArrowLeft, Mail, MessageCircle } from "lucide-react";
+import { CircleArrowLeft, Mail, MessageCircle, Trash2 } from "lucide-react";
 import { LinhaFixa } from "@/components/HorariosFixos";
 import { useToast } from "@/components/Toast";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useConfirm } from "@/components/ConfirmModalProvider";
 import { Cadastro } from "@/components/Cadastro";
 import { situacoes } from "@/types/aluno";
 import { formatarTelefone } from "@/lib/telefone";
 import { Origens, VerPlano } from "@/components/Acompanhamento";
 import { brasileira } from "@/lib/datas";
 import { historico, perfil } from "@/services/agenda";
-import { mensagem } from "@/services/api";
+import { excluirEvolucao, mensagem } from "@/services/api";
 import type { Detalhe, Historico, Perfil } from "@/types/agenda";
 
 const estados = { AGENDADA: "Pendente", REALIZADA: "Realizada", CANCELADA: "Cancelada", REMARCADA: "Remarcada" };
@@ -102,6 +103,54 @@ function Resumo({ dados, editar }: { dados: Perfil; editar: () => void }) {
   </>;
 }
 
+function Evolucao({ dados, removido }: { dados: Perfil; removido: () => void }) {
+  const confirmar = useConfirm();
+  const [ocupado, ocupar] = useState(false);
+  const [erro, falhar] = useState("");
+  const { aluno, evolucoesNivel } = dados;
+
+  async function remover(id: string, descricao: string) {
+    if (!await confirmar({
+      title: "Remover mudança de nível?", description: descricao + ". O nível atual será mantido.",
+      confirmLabel: "Remover", variant: "danger",
+    })) return;
+    ocupar(true);
+    falhar("");
+    try {
+      await excluirEvolucao(aluno.id, id);
+      removido();
+    } catch (e) {
+      falhar(mensagem(e));
+    } finally {
+      ocupar(false);
+    }
+  }
+
+  return <section className="lista p-5 space-y-2">
+    <h2>Evolução de nível</h2>
+    {erro && <p role="alert">{erro}</p>}
+    {!evolucoesNivel.length
+      ? <p className="muted">Nenhuma mudança de nível registrada. Nível atual: {aluno.nivel}.</p>
+      : <ol className="ml-1 border-l border-(--line) space-y-3">
+        {evolucoesNivel.map(m => {
+          const mudanca = m.nivelAnterior + " → " + m.nivelNovo;
+          const data = brasileira(m.dataMudanca);
+          const descricao = mudanca + " de " + data;
+          return <li key={m.id} className="relative pl-4">
+            <span aria-hidden className="absolute -left-1 top-3.5 size-2 rounded-full bg-(--green)" />
+            <div className="acoes">
+              <strong>{mudanca}</strong>
+              <time className="muted" dateTime={m.dataMudanca}>{data}</time>
+              <button className="icone excluir ml-auto" aria-label={"Remover mudança " + descricao}
+                disabled={ocupado} onClick={() => remover(m.id, descricao)}><Trash2 /></button>
+            </div>
+            {m.observacao && <p className="whitespace-pre-wrap wrap-anywhere">{m.observacao}</p>}
+          </li>;
+        })}
+      </ol>}
+  </section>;
+}
+
 export function PerfilAluno({ id }: { id: string }) {
   const { toast, anunciar } = useToast();
   const [dados, definir] = useState<Perfil>();
@@ -139,6 +188,10 @@ export function PerfilAluno({ id }: { id: string }) {
       }
     }} />}
     {dados ? <Resumo dados={dados} editar={() => editar(true)} /> : !erro && <p role="status">Carregando perfil…</p>}
+    {dados && <Evolucao dados={dados} removido={() => {
+      anunciar("Mudança removida do histórico.");
+      atualizar(v => v + 1);
+    }} />}
     <h2>Histórico de aulas</h2>
     {pagina?.page === page ? <>
       {!pagina.total && <p>Nenhuma aula anterior.</p>}
