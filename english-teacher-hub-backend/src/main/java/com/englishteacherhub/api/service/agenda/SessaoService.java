@@ -44,7 +44,7 @@ public class SessaoService {
         long revisao = banco.revisao();
         var grade = grades.vigente(inicio);
         var fim = inicio.plusWeeks(1);
-        var regras = banco.regras(null);
+        var regras = banco.vigentes(null, inicio, fim);
         var sessoes = banco.sessoes(inicio, fim);
         var ids = new HashSet<UUID>();
         regras.stream().filter(r -> primeira(r, inicio, fim) != null).forEach(r -> ids.add(r.getAlunoId()));
@@ -133,7 +133,7 @@ public class SessaoService {
             exigir(!data.equals(origem.getData()) || !inicio.equals(origem.getInicio()) || !fim.equals(origem.getFim()),
                     "Escolha um destino diferente da origem.");
         }
-        var aulas = ocupantes(data, banco.regras(null), banco.sessoes(data, data.plusDays(1)));
+        var aulas = ocupantes(data, banco.vigentes(null, data, data.plusDays(1)), banco.sessoes(data, data.plusDays(1)));
         for (var aula : aulas)
             if ((origem == null || !aula.ref().equals(origem.ref()))
                     && cruza(inicio, fim, aula.getInicio(), aula.getFim()))

@@ -1,6 +1,6 @@
 export const cookieSessao = "eth_session";
 
-export function backend(caminho: string, token?: string, method = "GET", body?: string) {
+export async function backend(caminho: string, token?: string, method = "GET", body?: string) {
   const base = process.env.BACKEND_API_URL;
   if (!base) throw new Error("BACKEND_API_URL não configurada");
   const headers = new Headers({ Accept: "application/json" });

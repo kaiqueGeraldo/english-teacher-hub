@@ -27,7 +27,8 @@ class DadosAlunoTest {
                     StatusAluno.ATIVO, null, null, null, null, null, null, null);
             var valido = new DadosAluno(" Nome ", "+12025550123", "", Nivel.A1, "Objetivo", "#abcdef",
                     StatusAluno.ATIVO, " ", null, null, null, null, null, null);
-            assertEquals(2, validator.validate(invalido).size());
+            assertEquals(java.util.Set.of("cor", "contato"), validator.validate(invalido).stream()
+                    .map(erro -> erro.getPropertyPath().toString()).collect(java.util.stream.Collectors.toSet()));
             assertTrue(validator.validate(valido).isEmpty());
             assertEquals("Nome", valido.nome());
             assertNull(valido.observacoes());

@@ -14,6 +14,10 @@ spring:
     hibernate:
       ddl-auto: validate
   jackson:
+    mapper:
+      allow-coercion-of-scalars: false
+    deserialization:
+      accept-float-as-int: false
     datatype:
       enum:
         fail-on-numbers-for-enums: true

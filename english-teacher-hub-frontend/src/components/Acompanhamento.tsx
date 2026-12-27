@@ -3,9 +3,15 @@ import { CampoTexto } from "./CampoTexto";
 import { brasileira } from "@/lib/datas";
 import { categorias, type Aula, type Detalhe, type Plano } from "@/types/agenda";
 
+function linkMaterial(parte: string) {
+  if (!/^https?:\/\//i.test(parte) || /[\p{Cc}<>"\\]|%0[ad]/iu.test(parte)) return false;
+  const url = URL.parse(parte);
+  return url && !url.username && !url.password;
+}
+
 export function Materiais({ texto }: { texto: string }) {
   return <span className="whitespace-pre-wrap">{texto.split(/(\s+)/).map((parte, i) =>
-    /^https?:\/\//i.test(parte) && URL.canParse(parte)
+    linkMaterial(parte)
       ? <a key={i} className="underline" href={parte} rel="noopener noreferrer" target="_blank">{parte}</a>
       : parte)}</span>;
 }

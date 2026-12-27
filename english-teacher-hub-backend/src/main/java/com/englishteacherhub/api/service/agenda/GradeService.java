@@ -45,8 +45,8 @@ public class GradeService {
     }
 
     GradeSemanal vigente(LocalDate data) {
-        return banco.grades().reversed().stream().filter(g -> !g.getVigenteDesde().isAfter(data))
-                .findFirst().map(this::montar).orElse(null);
+        var grade = banco.vigente(data);
+        return grade == null ? null : montar(grade);
     }
 
     void validarRegra(Recorrencia regra, List<GradeSemanal> grades) {

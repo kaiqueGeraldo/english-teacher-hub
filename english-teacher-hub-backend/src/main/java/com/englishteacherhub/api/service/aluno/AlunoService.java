@@ -53,7 +53,7 @@ public class AlunoService {
         controle.validarAluno(agenda, aluno, dados);
         if (aluno.getNivel() != dados.nivel() && !Boolean.FALSE.equals(dados.registrarEvolucaoNivel())) {
             evolucoes.save(new EvolucaoNivel(id, aluno.getNivel(), dados.nivel(), dados.observacaoNivel(),
-                    java.time.Instant.now()));
+                    java.time.Clock.systemUTC().instant()));
         }
         aluno.atualizar(dados);
         alunos.flush();

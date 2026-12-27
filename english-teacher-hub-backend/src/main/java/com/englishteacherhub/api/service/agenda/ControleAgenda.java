@@ -33,7 +33,7 @@ public class ControleAgenda {
     }
 
     List<Recorrencia> regrasFuturas(UUID id, LocalDateTime instante) {
-        return banco.regras(id).stream().filter(r -> primeira(r, corte(r, instante), null) != null).toList();
+        return banco.vigentes(id, instante.toLocalDate(), null).stream().filter(r -> primeira(r, corte(r, instante), null) != null).toList();
     }
 
     private Vinculos vinculos(UUID id, LocalDateTime instante) {

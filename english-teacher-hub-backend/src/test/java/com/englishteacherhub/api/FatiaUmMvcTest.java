@@ -42,6 +42,43 @@ class FatiaUmMvcTest {
     @MockitoBean PerfilService perfis;
     @MockitoBean DashboardService dashboard;
 
+    @Test void exigeConfirmacaoBooleanaERevisaoInteira() throws Exception {
+        var corpo = """
+                {"revisao":1,"alunoId":"00000000-0000-4000-a000-000000000014",
+                 "data":"2027-01-03","inicio":"11:00","fim":"12:00","permitirForaDaGrade":true}
+                """;
+        for (var invalido : java.util.List.of(corpo.replace("true", "1"), corpo.replace("true", "\"true\""),
+                corpo.replace(":1,", ":1.5,"), corpo.replace("11:00", "24:00"))) {
+            mvc.perform(post("/sessoes").header("Authorization", "Bearer " + jwt.emitir())
+                    .contentType("application/json").content(invalido))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("FORMATO_INVALIDO"));
+        }
+        mvc.perform(put("/alunos/" + UUID.randomUUID()).header("Authorization", "Bearer " + jwt.emitir())
+                .contentType("application/json").content("""
+                    {"nome":"Teste","whatsapp":"+12025550123","nivel":"A1","objetivo":"Prática",
+                     "cor":"#abcdef","status":"PAUSADO","versao":0,"encerrarVinculosFuturos":1,"revisao":3}
+                    """)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("FORMATO_INVALIDO"));
+        verifyNoInteractions(sessoes, controle, alunos);
+    }
+
+    @Test void falhaDePersistenciaNaoExibeDetalhes() throws Exception {
+        when(dashboard.consultar()).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("SQL interno"));
+        mvc.perform(get("/dashboard").header("Authorization", "Bearer " + jwt.emitir()))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().json("""
+                        {"codigo":"ERRO_INTERNO","mensagem":"Não foi possível concluir a operação."}
+                        """, org.springframework.test.json.JsonCompareMode.STRICT));
+    }
+
+    @Test void limitaPaginacaoAntesDeConsultar() throws Exception {
+        var bearer = "Bearer " + jwt.emitir();
+        for (String rota : java.util.List.of("/alunos", "/alunos/" + UUID.randomUUID() + "/historico"))
+            for (String query : java.util.List.of("size=100000", "size=-1", "size=0", "page=-1"))
+                mvc.perform(get(rota + "?" + query).header("Authorization", bearer))
+                        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("FORMATO_INVALIDO"));
+        verifyNoInteractions(alunos, perfis);
+    }
+
     @Test void validaLimiteEExclusaoDeEvolucao() throws Exception {
         var aluno = UUID.randomUUID();
         var id = UUID.randomUUID();
@@ -63,7 +100,7 @@ class FatiaUmMvcTest {
         mvc.perform(get("/dashboard")).andExpect(status().isUnauthorized());
         mvc.perform(get(rota)).andExpect(status().isUnauthorized());
         var vazio = java.util.List.<Aula>of();
-        when(dashboard.consultar()).thenReturn(new DashboardService.Dashboard(java.time.LocalDate.now(), 7,
+        when(dashboard.consultar()).thenReturn(new DashboardService.Dashboard(java.time.LocalDate.of(2027, 1, 3), 7,
                 new DashboardService.Resumo(0, 0, 0, 0, 0, 2, 0, 0), vazio, vazio, vazio, java.util.List.of(), vazio));
         mvc.perform(get("/dashboard").header("Authorization", bearer)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.resumoSemana.alunosAtivos").value(2)).andExpect(jsonPath("$.aulasHoje").isArray())

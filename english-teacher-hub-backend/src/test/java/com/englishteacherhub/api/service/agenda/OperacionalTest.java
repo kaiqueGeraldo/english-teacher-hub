@@ -27,6 +27,31 @@ class OperacionalTest {
         assertEquals(dia.plusWeeks(1), ControleAgenda.corte(regra(dia.plusWeeks(1), 9), instante));
     }
 
+    @Test void dashboardMudaSemanaNaMeiaNoitePaulista() {
+        var historico = mock(HistoricoRepository.class);
+        var domingo = LocalDate.of(2027, 1, 3);
+        var aula = new Sessao(UUID.randomUUID(), id, domingo, LocalTime.MIDNIGHT, LocalTime.of(1, 0),
+                Estado.AGENDADA, null, null);
+        when(banco.sessoes(any(), any())).thenReturn(List.of(aula));
+        when(banco.alunos(Set.of(id))).thenReturn(Map.of(id, aluno));
+        when(historico.pendencias(any())).thenReturn(new HistoricoRepository.Pendencias(List.of(), 0),
+                new HistoricoRepository.Pendencias(List.of(aula), 1));
+        var servico = new DashboardService(banco, historico, mock(AlunoRepository.class));
+        var virada = Instant.parse("2027-01-03T03:00:00Z");
+        var antes = servico.consultar(Calendario.emSaoPaulo(virada.minusSeconds(1)));
+        var depois = servico.consultar(Calendario.emSaoPaulo(virada));
+        assertEquals(domingo.minusDays(1), antes.hoje());
+        assertEquals(0, antes.resumoSemana().totalAulas());
+        assertEquals(aula.getId(), antes.proximasAulas().getFirst().id());
+        assertEquals(domingo, depois.hoje());
+        assertEquals(new DashboardService.Dia(domingo, 1, 0, 1), depois.distribuicaoSemana().getFirst());
+        assertTrue(depois.aulasHoje().getFirst().pendente());
+        assertEquals(0, depois.resumoSemana().restantes());
+        assertTrue(depois.proximasAulas().isEmpty());
+        verify(banco).sessoes(domingo.minusWeeks(1), domingo.plusDays(7));
+        verify(banco).sessoes(domingo, domingo.plusDays(8));
+    }
+
     @Test void dashboardCombinaRaizesEProjecoesSemDuplicar() {
         var historico = mock(HistoricoRepository.class);
         var alunos = mock(AlunoRepository.class);
@@ -37,7 +62,7 @@ class OperacionalTest {
         var planejada = new Sessao(UUID.randomUUID(), id, dia, LocalTime.NOON, LocalTime.of(13, 0),
                 Estado.AGENDADA, null, null);
         var pendente = SessaoService.projetar(regra(dia, 10), dia);
-        when(banco.regras(null)).thenReturn(List.of(fixa, regra(dia, 14), regra(dia, 10)));
+        when(banco.vigentes(isNull(), any(), isNull())).thenReturn(List.of(fixa, regra(dia, 14), regra(dia, 10)));
         when(banco.sessoes(any(), any())).thenReturn(List.of(planejada, realizada));
         when(banco.alunos(Set.of(id))).thenReturn(Map.of(id, aluno));
         when(banco.planejadas(anyList())).thenReturn(Set.of(planejada.getId()));
@@ -61,8 +86,8 @@ class OperacionalTest {
         var historico = mock(HistoricoRepository.class);
         var desde = dia.plusWeeks(10);
         var fixa = regra(desde, 9);
-        when(banco.regras(null)).thenReturn(List.of(fixa));
-        when(banco.raizes(dia.plusDays(8), null)).thenReturn(Set.of(new AgendaRepository.Raiz(fixa.getId(), desde)));
+        when(banco.vigentes(isNull(), any(), isNull())).thenReturn(List.of(fixa));
+        when(banco.raizes(null, dia.plusDays(8), null)).thenReturn(Set.of(new AgendaRepository.Raiz(fixa.getId(), desde)));
         when(banco.alunos(Set.of(id))).thenReturn(Map.of(id, aluno));
         when(historico.pendencias(any())).thenReturn(new HistoricoRepository.Pendencias(List.of(), 0));
         var painel = new DashboardService(banco, historico, mock(AlunoRepository.class)).consultar(dia.atTime(12, 0));
@@ -75,13 +100,13 @@ class OperacionalTest {
     @Test void inativacaoExigeRevisaoECancelaSomenteAgendadas() {
         var controle = new ControleAgenda(banco);
         var agenda = new Agenda(1L, 5);
-        var data = LocalDate.now().plusWeeks(2);
+        var data = Calendario.hoje().plusWeeks(2);
         var fixa = regra(data, 9);
         var agendada = new Sessao(UUID.randomUUID(), id, data, fixa.getInicio(), fixa.getFim(), Estado.AGENDADA, null, null);
         var realizada = new Sessao(UUID.randomUUID(), id, data, fixa.getInicio(), fixa.getFim(), Estado.REALIZADA, null, null);
         when(aluno.getId()).thenReturn(id);
         when(aluno.getStatus()).thenReturn(StatusAluno.ATIVO);
-        when(banco.regras(id)).thenReturn(List.of(fixa));
+        when(banco.vigentes(eq(id), any(), isNull())).thenReturn(List.of(fixa));
         when(banco.futuras(eq(id), any())).thenReturn(List.of(agendada, realizada));
         when(banco.planejadas(List.of(agendada))).thenReturn(Set.of(agendada.getId()));
         when(banco.revisao()).thenReturn(5L);

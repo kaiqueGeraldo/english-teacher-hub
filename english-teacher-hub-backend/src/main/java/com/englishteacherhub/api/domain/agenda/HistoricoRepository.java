@@ -58,19 +58,29 @@ public class HistoricoRepository {
     public Pagina listar(UUID aluno, LocalDateTime agora, int page, int size) {
         var args = Map.of("aluno", aluno, "dia", agora.toLocalDate(), "hora", agora.toLocalTime(),
                 "limite", size, "offset", (long) page * size);
-        long total = jdbc.queryForObject(BASE + "select count(*) from passadas", args, Long.class);
-        if (total <= (long) page * size) return new Pagina(List.of(), total);
-        var itens = jdbc.query(BASE + """
-                select p.*, d.id as destino from passadas p
-                left join sessao d on d.remarcada_de_id = p.id
+        var pagina = jdbc.query(BASE + """
+                select p.*, d.id as destino from (
+                    select *, count(*) over () as total from passadas
+                    order by data desc, inicio desc, id, recorrencia_id
+                    limit :limite offset :offset
+                ) p left join sessao d on d.remarcada_de_id = p.id
                 order by p.data desc, p.inicio desc, p.id, p.recorrencia_id
-                limit :limite offset :offset
-                """, args, (rs, i) -> new Linha(new Sessao(rs.getObject("id", UUID.class), aluno,
+                """, args, rs -> {
+            var itens = new ArrayList<Linha>();
+            long total = 0;
+            while (rs.next()) {
+                total = rs.getLong("total");
+                itens.add(new Linha(new Sessao(rs.getObject("id", UUID.class), aluno,
                         rs.getObject("data", LocalDate.class), rs.getObject("inicio", LocalTime.class),
                         rs.getObject("fim", LocalTime.class), Estado.valueOf(rs.getString("status")),
                         rs.getObject("recorrencia_id", UUID.class), rs.getObject("remarcada_de_id", UUID.class)),
                         rs.getObject("destino", UUID.class)));
-        return new Pagina(itens, total);
+            }
+            return new Pagina(itens, total);
+        });
+        if (page == 0 || !pagina.itens().isEmpty()) return pagina;
+        // Offset além do fim não retorna linha para transportar a contagem.
+        return new Pagina(List.of(), jdbc.queryForObject(BASE + "select count(*) from passadas", args, Long.class));
     }
 
     public Contadores contadores(UUID aluno, LocalDateTime agora) {

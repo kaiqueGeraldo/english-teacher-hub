@@ -24,6 +24,8 @@ class CalendarioTest {
         assertTrue(cruza(oito, nove, oito, nove));
         assertThrows(ErroApi.class, () -> horario(oito.plusMinutes(15), nove));
         assertThrows(ErroApi.class, () -> horario(oito, oito));
+        assertThrows(ErroApi.class, () -> horario(nove, oito));
+        assertThrows(ErroApi.class, () -> horario(oito, nove.plusSeconds(1)));
     }
 
     @Test void viradaDeAnoELimiteExclusivo() {

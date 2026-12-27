@@ -26,7 +26,7 @@ class JwtServiceTest {
     void rejeitaAssinaturaInvalidaTokenExpiradoEChaveCurta() {
         var outro = new JwtService("x".repeat(32));
         String expirado = JWT.create().withIssuer("english-teacher-hub").withSubject("1")
-                .withExpiresAt(Instant.now().minusSeconds(60)).sign(Algorithm.HMAC256(segredo));
+                .withExpiresAt(Instant.EPOCH).sign(Algorithm.HMAC256(segredo));
         assertThrows(JWTVerificationException.class, () -> jwt.validar(outro.emitir()));
         assertThrows(JWTVerificationException.class, () -> jwt.validar(expirado));
         assertThrows(IllegalStateException.class, () -> new JwtService("curta"));

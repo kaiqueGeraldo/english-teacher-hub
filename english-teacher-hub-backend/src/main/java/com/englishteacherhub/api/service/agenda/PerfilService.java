@@ -25,7 +25,9 @@ public class PerfilService {
         var aluno = controle.buscar(Aluno.class, id);
         var agora = agora();
         var regras = controle.regrasFuturas(id, agora);
-        var aula = proxima(agora, regras, banco.futuras(id, agora));
+        var gravada = banco.proximaAgendada(id, agora);
+        var aula = regras.isEmpty() ? gravada : proxima(agora, regras, gravada,
+                banco.raizes(id, agora.toLocalDate(), gravada == null ? null : gravada.getData()));
         var plano = aula == null || aula.getId() == null ? null : banco.obter(Planejamento.class, aula.getId());
         var recentes = banco.comDificuldade(id);
         var registros = banco.registros(recentes.stream().map(Sessao::getId).toList());
@@ -38,25 +40,20 @@ public class PerfilService {
                 evolucoes.findByAlunoIdOrderByDataMudancaDescCriadoEmDesc(id));
     }
 
-    static Sessao proxima(LocalDateTime agora, List<Recorrencia> regras, List<Sessao> futuras) {
-        var raizes = new HashSet<String>();
-        var candidatas = new ArrayList<Sessao>();
-        for (var aula : futuras) {
-            if (aula.getRecorrenciaId() != null) raizes.add(aula.ref());
-            if (aula.getStatus() == Estado.AGENDADA) candidatas.add(aula);
-        }
+    static Sessao proxima(LocalDateTime agora, List<Recorrencia> regras, Sessao gravada,
+            Set<AgendaRepository.Raiz> raizes) {
+        var melhor = gravada;
         for (var regra : regras) {
             var desde = agora.toLocalDate();
             if (!regra.getInicio().isAfter(agora.toLocalTime())) desde = desde.plusDays(1);
             for (var data = primeira(regra, desde, null); data != null && regra.ocorre(data); data = data.plusWeeks(1)) {
-                var aula = projetar(regra, data);
-                if (raizes.contains(aula.ref())) continue;
-                candidatas.add(aula);
+                if (melhor != null && !data.atTime(regra.getInicio()).isBefore(melhor.getData().atTime(melhor.getInicio()))) break;
+                if (raizes.contains(new AgendaRepository.Raiz(regra.getId(), data))) continue;
+                melhor = projetar(regra, data);
                 break;
             }
         }
-        return candidatas.stream().min(Comparator.comparing(Sessao::getData).thenComparing(Sessao::getInicio))
-                .orElse(null);
+        return melhor;
     }
 
     public Historico historico(UUID id, int page, int size) {

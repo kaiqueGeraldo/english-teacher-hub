@@ -15,6 +15,12 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
+import org.springframework.test.web.servlet.MockMvc;
+import com.englishteacherhub.api.infra.security.JwtService;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import org.springframework.test.context.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,7 +30,10 @@ import static org.junit.jupiter.api.Assertions.*;
         "hub.professor.senha=valor-ficticio-para-testes",
         "hub.jwt-secret=segredo-ficticio-apenas-para-testes-locais"
 })
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 class FatiaDoisIntegracaoTest {
+    @Autowired MockMvc mvc;
+    @Autowired JwtService jwt;
     static final PostgreSQLContainer BANCO = new PostgreSQLContainer("postgres:17-alpine");
 
     @DynamicPropertySource
@@ -106,7 +115,7 @@ class FatiaDoisIntegracaoTest {
         assertEquals(Estado.AGENDADA, sessoes.consultar(aula.ref()).sessao().status());
     }
 
-    @Test void pausaAtomicaPreservaPlanoEHistorico() {
+    @Test void pausaAtomicaPreservaPlanoEHistorico() throws Exception {
         regras.criar(new Fixo(rev(), aluno, 1, segunda, null, h(8), h(9)));
         var ref = aulas(segunda).getFirst().ref();
         sessoes.planejar(ref, new Preparacao(rev(), "Tema", null, null));
@@ -118,7 +127,13 @@ class FatiaDoisIntegracaoTest {
         recusar("ALUNO_VINCULADO", () -> alunos.atualizar(aluno, dados("Teste", StatusAluno.PAUSADO, versao)));
         recusar("VERSAO_DESATUALIZADA", () -> alunos.atualizar(aluno, pausa(versao, previa.revisao() - 1)));
         assertEquals(previa, alunos.impacto(aluno));
-        alunos.atualizar(aluno, pausa(versao, previa.revisao()));
+        mvc.perform(put("/alunos/" + aluno).header("Authorization", "Bearer " + jwt.emitir())
+                .contentType("application/json").content("""
+                    {"nome":"Teste","whatsapp":"+12025550123","nivel":"A1","objetivo":"Prática",
+                     "cor":"#abcdef","status":"PAUSADO","versao":%d,"encerrarVinculosFuturos":true,"revisao":%d}
+                    """.formatted(versao, previa.revisao())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAUSADO"))
+                .andExpect(jsonPath("$.versao").value(versao + 1));
         assertEquals(previa.revisao() + 1, rev());
         assertEquals(StatusAluno.PAUSADO, alunos.consultar(aluno).getStatus());
         assertEquals(segunda, regras.listar(aluno).itens().getFirst().getAteExclusivo());
@@ -136,10 +151,52 @@ class FatiaDoisIntegracaoTest {
                 StatusAluno.PAUSADO, null, null, versao, true, revisao, null, null);
     }
 
-    @Test void loteAtomicoComUmaRevisao() {
+    @Test void falhaNoSegundoInsertDesfazPrimeiroERevisao() {
+        long antes = rev();
+        var lote = new Lote(antes, aluno, segunda, null, List.of(
+                new HorarioFixo(1, h(8), h(9)), new HorarioFixo(2, h(8), h(9))));
+        jdbc.execute("alter table recorrencia add constraint teste_segundo check (dia_semana <> 2)");
+        try {
+            var erro = assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> regras.lote(lote));
+            assertTrue(erro.getMostSpecificCause().getMessage().contains("teste_segundo"));
+            assertEquals(0, jdbc.queryForObject("select count(*) from recorrencia", Integer.class));
+            assertEquals(antes, rev());
+        } finally {
+            jdbc.execute("alter table recorrencia drop constraint teste_segundo");
+        }
+    }
+
+    @Test void exclusaoRevalidaBaseEProtegeHistorico() throws Exception {
+        var base = sessoes.semana(domingo).grade();
+        recusar("ESTADO_INVALIDO", () -> grades.excluir(base.id(), rev()));
+        jdbc.update("update grade set vigente_desde = ?", domingo.minusWeeks(1));
+        var atual = grades.salvar(null, grade(domingo, 19)).grade();
+        var futura = grades.salvar(null, grade(domingo.plusWeeks(1), 21)).grade();
+        var aula = avulsa(segunda, 19, 20, false);
+        long revisao = rev();
+        mvc.perform(delete("/grades/" + futura.id()).param("revisao", Long.toString(revisao))
+                .header("Authorization", "Bearer " + jwt.emitir()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("INDISPONIVEL"))
+                .andExpect(jsonPath("$.conflitos[0].data").value(segunda.toString()))
+                .andExpect(jsonPath("$.conflitos[0].inicio").value("19:00"));
+        assertEquals(revisao, rev());
+        assertEquals(futura.id(), sessoes.semana(domingo.plusWeeks(1)).grade().id());
+        sessoes.cancelar(aula.ref(), new Revisao(rev()));
+        var fixa = regras.criar(new Fixo(rev(), aluno, 1, segunda, null, h(20), h(21))).recorrencia();
+        recusar("INDISPONIVEL", () -> grades.excluir(futura.id(), rev()));
+        assertEquals(fixa.getId(), aulas(segunda).getFirst().recorrenciaId());
+        long antes = rev();
+        grades.excluir(atual.id(), antes);
+        assertEquals(antes + 1, rev());
+        assertEquals(base.id(), sessoes.semana(domingo).grade().id());
+        assertEquals(h(21), sessoes.semana(domingo.minusWeeks(1)).grade().fim());
+        assertEquals(futura.id(), sessoes.semana(domingo.plusWeeks(1)).grade().id());
+    }
+
+    @Test void loteAtomicoComUmaRevisao() throws Exception {
         var antes = rev();
         var quarta = new HorarioFixo(3, h(19), h(20));
-        var sexta = new HorarioFixo(5, h(20), h(21));
+
         var falha = assertThrows(ErroApi.class, () -> regras.lote(new Lote(antes, aluno, segunda, null,
                 List.of(quarta, quarta, new HorarioFixo(5, h(11), h(12))))));
         assertTrue(falha.getMessage().contains("Item 2"));
@@ -147,9 +204,18 @@ class FatiaDoisIntegracaoTest {
         assertEquals(2, falha.getConflitos().size());
         assertEquals(antes, rev());
         assertTrue(regras.listar(aluno).itens().isEmpty());
-        var lote = regras.lote(new Lote(antes, aluno, segunda, null, List.of(quarta, sexta)));
+        mvc.perform(post("/recorrencias/lote").header("Authorization", "Bearer " + jwt.emitir())
+                .contentType("application/json").content("""
+                    {"revisao":%d,"alunoId":"%s","desde":"%s","itens":[
+                        {"diaSemana":3,"inicio":"19:00","fim":"20:00"},
+                        {"diaSemana":5,"inicio":"20:00","fim":"21:00"}]}
+                    """.formatted(antes, aluno, segunda)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.revisao").value(antes + 1))
+                .andExpect(jsonPath("$.itens[0].id").exists()).andExpect(jsonPath("$.itens[1].id").exists());
         assertEquals(antes + 1, rev());
-        assertEquals(2, lote.itens().stream().map(Recorrencia::getId).distinct().count());
+        var persistidas = regras.listar(aluno).itens();
+        assertEquals(List.of(3, 5), persistidas.stream().map(Recorrencia::getDiaSemana).toList());
+        assertEquals(2, persistidas.stream().map(Recorrencia::getId).distinct().count());
         recusar("VERSAO_DESATUALIZADA", () -> regras.lote(new Lote(antes, aluno, segunda, null, List.of(quarta))));
     }
 
@@ -197,6 +263,8 @@ class FatiaDoisIntegracaoTest {
                     respostas.getFirst().get(10, TimeUnit.SECONDS), respostas.getLast().get(10, TimeUnit.SECONDS)));
         }
         assertEquals(revisao + 1, rev());
+        assertEquals(1, jdbc.queryForObject("select count(*) from sessao where aluno_id = ?", Integer.class, aluno));
+        assertEquals(1, aulas(segunda).size());
     }
 
     @Test void semHorizonteEComViradaDoAno() {
@@ -217,17 +285,27 @@ class FatiaDoisIntegracaoTest {
         avulsa(segunda, 9, 10, false);
         recusar("SOBREPOSICAO", () -> sessoes.remarcar(ref, new Destino(rev(), segunda, h(9), h(10), true)));
         assertNull(sessoes.consultar(ref).sessao().id());
+        var plano = sessoes.planejar(ref, new Preparacao(rev(), "Tema", "Livro", "Exercício")).sessao().planejamento();
+        long antes = rev();
         var outroDia = segunda.plusWeeks(1);
         var destino = sessoes.remarcar(ref, new Destino(rev(), outroDia, h(9), h(10), false)).destino();
         assertEquals(2, aulas(outroDia).size());
         assertEquals(destino.id(), sessoes.consultar(ref).sessao().destinoId());
         var nova = sessoes.remarcar(destino.ref(), new Destino(rev(), outroDia, h(9).plusMinutes(30), h(11), false));
+        assertEquals(antes + 2, rev());
+        assertEquals(antes + 2, nova.revisao());
+        assertNull(sessoes.consultar(ref).sessao().planejamento());
+        assertNull(sessoes.consultar(destino.ref()).sessao().planejamento());
+        assertEquals(plano, sessoes.consultar(nova.destino().ref()).sessao().planejamento());
         assertEquals(2, nova.destino().remarcacoesCount());
         assertEquals(outroDia, nova.destino().origens().getFirst().data());
         assertEquals(nova.destino().origens(), sessoes.consultar(nova.destino().ref()).sessao().origens());
         assertEquals(nova.destino().origens(), aulas(outroDia).stream()
                 .filter(a -> a.ref().equals(nova.destino().ref())).findFirst().orElseThrow().origens());
         sessoes.cancelar(nova.destino().ref(), new Revisao(rev()));
+        assertEquals(antes + 3, rev());
+        assertEquals(Estado.CANCELADA, sessoes.consultar(nova.destino().ref()).sessao().status());
+        assertEquals(plano, sessoes.consultar(nova.destino().ref()).sessao().planejamento());
         assertEquals(Estado.REMARCADA, sessoes.consultar(ref).sessao().status());
         assertEquals(Estado.REMARCADA, sessoes.consultar(destino.ref()).sessao().status());
         assertEquals(1, aulas(outroDia).size());
@@ -350,7 +428,19 @@ class FatiaDoisIntegracaoTest {
             var ultima = perfis.historico(aluno, (int) pagina.total() - 1, 1).itens().getFirst();
             assertNull(ultima.id());
             assertEquals(data.minusWeeks(5), ultima.data());
-            assertTrue(perfis.historico(aluno, 10, 1).itens().isEmpty());
+            var fora = perfis.historico(aluno, 10, 1);
+            assertTrue(fora.itens().isEmpty());
+            assertEquals(pagina.total(), fora.total());
+        }
+
+        @Test void perfilIgnoraRaizCanceladaEComparaComAvulsa() {
+            var regra = regras.criar(new Fixo(rev(), aluno, 1, segunda, null, h(8), h(9))).recorrencia();
+            var ref = "r_" + regra.getId() + "_" + segunda;
+            sessoes.cancelar(ref, new Revisao(rev()));
+            var avulsa = avulsa(segunda.plusDays(2), 10, 11, false);
+            assertEquals(avulsa.id(), perfis.perfil(aluno).proximaAula().id());
+            sessoes.cancelar(avulsa.ref(), new Revisao(rev()));
+            assertEquals(segunda.plusWeeks(1), perfis.perfil(aluno).proximaAula().data());
         }
 
         @Test void terminaisSuprimemProjecoesNoHistorico() {
@@ -370,13 +460,19 @@ class FatiaDoisIntegracaoTest {
             assertEquals(1, perfil.proximaAula().remarcacoesCount());
         }
 
-        @Test void livresDaMesmaGradeSemNomes() {
+        @Test void livresDaMesmaGradeSemNomes() throws Exception {
             fixo(1, 9);
             avulsa(segunda, 12, 14, false);
             var livres = sessoes.livres(segunda.minusDays(1));
             assertEquals(List.of(new Vaga(h(7), h(9)), new Vaga(h(10), h(11)), new Vaga(h(14), h(21))),
                     livres.dias().getFirst().faixas());
             assertFalse(livres.texto().contains("Teste"));
+            var json = mvc.perform(get("/agenda/livres").param("inicio", segunda.minusDays(1).toString())
+                    .header("Authorization", "Bearer " + jwt.emitir()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.dias[0].faixas[0].fim").value("09:00"))
+                    .andReturn().getResponse().getContentAsString();
+            for (var privado : List.of("Teste", aluno.toString(), "+12025550123", "alunoId", "planejamento", "email"))
+                assertFalse(json.contains(privado));
             grades.salvar(null, new Disponibilidade(rev(), domingo.plusWeeks(3), h(7), h(21),
                     List.of(new Trecho(1, Tipo.LIVRE, h(9), h(10)))));
             assertTrue(sessoes.livres(domingo.plusWeeks(3)).texto().contains("Não há horários"));

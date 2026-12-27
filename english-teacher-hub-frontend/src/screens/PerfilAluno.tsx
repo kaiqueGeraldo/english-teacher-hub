@@ -62,7 +62,9 @@ function Resumo({ dados, editar }: { dados: Perfil; editar: () => void }) {
         {aluno.whatsapp && (/^\+[1-9]\d{7,14}$/.test(aluno.whatsapp)
           ? <a className="contato" target="_blank" rel="noopener noreferrer" href={"https://wa.me/" + aluno.whatsapp.slice(1)}>
             <MessageCircle size={17} />{formatarTelefone(aluno.whatsapp)}</a> : <span>{aluno.whatsapp}</span>)}
-        {aluno.email && <a className="contato" href={"mailto:" + encodeURIComponent(aluno.email).replace("%40", "@")}><Mail size={17} />{aluno.email}</a>}
+        {aluno.email && (/^[^\s@:<>"\\\p{Cc}]+@[^\s@:<>"\\\p{Cc}]+$/u.test(aluno.email) && !/%0[ad]/i.test(aluno.email)
+          ? <a className="contato" href={"mailto:" + encodeURIComponent(aluno.email).replace("%40", "@")}>
+            <Mail size={17} />{aluno.email}</a> : <span>{aluno.email}</span>)}
       </div>
       <p className="whitespace-pre-wrap"><strong>Objetivo</strong> · {aluno.objetivo}</p>
       <dl className="cartao grid grid-cols-3 text-center">

@@ -81,7 +81,11 @@ test("acesso privado, origem, sessão e saída", async ({ page, context }) => {
   if (process.env.E2E_PRODUCTION === "true") expect(cookie?.secure).toBe(true);
   expect(Math.abs((cookie?.expires ?? 0) - Date.now() / 1000 - 86400)).toBeLessThan(60);
   expect(await page.evaluate(() => document.cookie.includes("eth_session"))).toBe(false);
-  expect((await page.request.get("/api/auth/user")).status()).toBe(200);
+  const identidade = await page.request.get("/api/auth/user");
+  expect(identidade.status()).toBe(200);
+  expect(Object.keys(await identidade.json()).sort()).toEqual(["email", "id"]);
+  expect(await page.evaluate(() => Object.values(localStorage).some(valor =>
+    typeof valor === "string" && /eyJ[\w-]+\.[\w-]+\.[\w-]+/.test(valor)))).toBe(false);
   const posicao = () => page.locator("header .container-app").evaluate(el => el.getBoundingClientRect().left);
   const antes = await posicao();
   await botao(page, "Sair").click();
@@ -156,6 +160,10 @@ test("paginação, filtros, edição concorrente e exclusão", async ({ page }, 
     },
   });
   expect(alterado.status()).toBe(200);
+  expect(await alterado.json()).toMatchObject({ versao: aluno.versao + 1, objetivo: "Atualizado em outra aba" });
+  expect(await (await page.request.get(caminho)).json()).toMatchObject({
+    id: aluno.id, versao: aluno.versao + 1, objetivo: "Atualizado em outra aba",
+  });
   const conflito = page.waitForResponse((r) => r.url().endsWith(caminho) && r.request().method() === "PUT");
   await botao(page, "Salvar").click();
   const resposta = await conflito;

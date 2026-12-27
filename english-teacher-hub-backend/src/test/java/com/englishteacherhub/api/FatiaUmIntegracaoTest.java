@@ -141,6 +141,11 @@ class FatiaUmIntegracaoTest {
         corpo.put("versao", 1).put("nivel", "A1").put("registrarEvolucaoNivel", false);
         mvc.perform(put(caminho).header("Authorization", bearer).contentType("application/json")
                 .content(corpo.toString())).andExpect(status().isOk());
+        mvc.perform(get(perfil).header("Authorization", bearer))
+                .andExpect(jsonPath("$.aluno.nivel").value("A1"))
+                .andExpect(jsonPath("$.aluno.versao").value(2))
+                .andExpect(jsonPath("$.evolucoesNivel.length()").value(1))
+                .andExpect(jsonPath("$.evolucoesNivel[0].nivelNovo").value("B2"));
         corpo.put("versao", 2).put("registrarEvolucaoNivel", true);
         mvc.perform(put(caminho).header("Authorization", bearer).contentType("application/json")
                 .content(corpo.toString())).andExpect(status().isOk()).andExpect(jsonPath("$.versao").value(2));
@@ -158,7 +163,11 @@ class FatiaUmIntegracaoTest {
                 .andReturn().getResponse();
         String recurso = "/evolucoes-nivel/" + mapper.readTree(resposta.getContentAsByteArray())
                 .get("evolucoesNivel").get(0).get("id").asString();
-        mvc.perform(delete(outro + recurso).header("Authorization", bearer)).andExpect(status().isNotFound());
+        mvc.perform(delete(outro + recurso).header("Authorization", bearer)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.codigo").value("EVOLUCAO_NAO_ENCONTRADA"));
+        mvc.perform(get(perfil).header("Authorization", bearer))
+                .andExpect(jsonPath("$.evolucoesNivel.length()").value(2))
+                .andExpect(jsonPath("$.evolucoesNivel[0].nivelNovo").value("A2"));
         mvc.perform(delete(caminho + recurso).header("Authorization", bearer)).andExpect(status().isNoContent());
         mvc.perform(get(perfil).header("Authorization", bearer)).andExpect(jsonPath("$.aluno.nivel").value("A2"))
                 .andExpect(jsonPath("$.evolucoesNivel.length()").value(1));

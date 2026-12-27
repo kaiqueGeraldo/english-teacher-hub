@@ -33,11 +33,14 @@ class AcompanhamentoTest {
 
     @Test void proximaPulaCanceladaERespeitaFimExclusivo() {
         var regra = new Recorrencia(UUID.randomUUID(), UUID.randomUUID(), 7, hora, hora.plusHours(1), data, null, null);
-        var cancelada = SessaoService.projetar(regra, data.plusWeeks(1));
-        cancelada.cancelar();
+        var cancelada = new AgendaRepository.Raiz(regra.getId(), data.plusWeeks(1));
+        var raizes = Set.of(cancelada);
+        var gravada = SessaoService.projetar(regra, data.plusWeeks(3));
+        assertSame(gravada, PerfilService.proxima(data.atTime(hora), List.of(regra), gravada,
+                Set.of(cancelada, new AgendaRepository.Raiz(regra.getId(), data.plusWeeks(2)))));
         assertEquals(data.plusWeeks(2), PerfilService.proxima(data.atTime(hora),
-                List.of(regra), List.of(cancelada)).getData());
+                List.of(regra), null, raizes).getData());
         regra.encerrar(data.plusWeeks(2));
-        assertNull(PerfilService.proxima(data.atTime(hora), List.of(regra), List.of(cancelada)));
+        assertNull(PerfilService.proxima(data.atTime(hora), List.of(regra), null, raizes));
     }
 }

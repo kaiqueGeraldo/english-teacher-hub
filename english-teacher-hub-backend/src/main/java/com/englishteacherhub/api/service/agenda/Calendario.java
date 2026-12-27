@@ -13,7 +13,10 @@ import java.time.temporal.TemporalAdjusters;
 final class Calendario {
     private Calendario() {}
 
-    static LocalDateTime agora() { return LocalDateTime.now(ZoneId.of("America/Sao_Paulo")); }
+    static LocalDateTime agora() { return emSaoPaulo(Clock.systemUTC().instant()); }
+    static LocalDateTime emSaoPaulo(Instant instante) {
+        return LocalDateTime.ofInstant(instante, ZoneId.of("America/Sao_Paulo"));
+    }
     static LocalDate hoje() { return agora().toLocalDate(); }
 
     static void exigir(boolean valido, String mensagem) {

@@ -19,6 +19,11 @@ public class AgendaRepository {
     public void sincronizar() { em.flush(); }
     public <T> T obter(Class<T> tipo, UUID id) { return em.find(tipo, id); }
 
+    public Grade vigente(LocalDate data) {
+        return em.createQuery("from Grade where vigenteDesde <= :data order by vigenteDesde desc", Grade.class)
+                .setParameter("data", data).setMaxResults(1).getSingleResultOrNull();
+    }
+
     public List<Grade> grades() {
         return em.createQuery("from Grade order by vigenteDesde", Grade.class).getResultList();
     }
@@ -31,6 +36,16 @@ public class AgendaRepository {
 
     public void limparFaixas(UUID id) {
         em.createQuery("delete from Faixa where gradeId = :id").setParameter("id", id).executeUpdate();
+    }
+
+    public List<Recorrencia> vigentes(UUID aluno, LocalDate desde, LocalDate ate) {
+        var consulta = em.createQuery("""
+                from Recorrencia where (ateExclusivo is null or ateExclusivo > :desde)
+                """ + (ate == null ? "" : " and desde < :ate") + (aluno == null ? "" : " and alunoId = :aluno")
+                + " order by desde, diaSemana, inicio", Recorrencia.class).setParameter("desde", desde);
+        if (ate != null) consulta.setParameter("ate", ate);
+        if (aluno != null) consulta.setParameter("aluno", aluno);
+        return consulta.getResultList();
     }
 
     public List<Recorrencia> regras(UUID aluno) {
@@ -56,14 +71,6 @@ public class AgendaRepository {
     }
 
     public record Raiz(UUID recorrenciaId, LocalDate data) {}
-
-    public Set<Raiz> raizes(LocalDate desde, LocalDate ate) {
-        var consulta = em.createQuery("""
-                select recorrenciaId, data from Sessao where recorrenciaId is not null and data >= :desde
-                """ + (ate == null ? "" : " and data <= :ate"), Raiz.class).setParameter("desde", desde);
-        if (ate != null) consulta.setParameter("ate", ate);
-        return new HashSet<>(consulta.getResultList());
-    }
 
     public Sessao raiz(UUID regra, LocalDate data) {
         return em.createQuery("from Sessao where recorrenciaId = :id and data = :data", Sessao.class)
@@ -92,6 +99,25 @@ public class AgendaRepository {
             em.createQuery("from Aluno where id in :ids", Aluno.class)
                     .setParameter("ids", ids).getResultList().forEach(a -> mapa.put(a.getId(), a));
         return mapa;
+    }
+
+    public Sessao proximaAgendada(UUID aluno, LocalDateTime agora) {
+        return em.createQuery("""
+                from Sessao where alunoId = :id and status = :estado
+                and (data > :dia or (data = :dia and inicio > :hora)) order by data, inicio
+                """, Sessao.class).setParameter("id", aluno).setParameter("estado", Estado.AGENDADA)
+                .setParameter("dia", agora.toLocalDate()).setParameter("hora", agora.toLocalTime())
+                .setMaxResults(1).getSingleResultOrNull();
+    }
+
+    public Set<Raiz> raizes(UUID aluno, LocalDate desde, LocalDate ate) {
+        var consulta = em.createQuery("""
+                select recorrenciaId, data from Sessao where recorrenciaId is not null and data >= :desde
+                """ + (ate == null ? "" : " and data <= :ate") + (aluno == null ? "" : " and alunoId = :id"), Raiz.class)
+                .setParameter("desde", desde);
+        if (aluno != null) consulta.setParameter("id", aluno);
+        if (ate != null) consulta.setParameter("ate", ate);
+        return new HashSet<>(consulta.getResultList());
     }
 
     public List<Sessao> futuras(UUID aluno, LocalDateTime agora) {

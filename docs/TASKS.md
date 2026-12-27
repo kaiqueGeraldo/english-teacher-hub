@@ -113,6 +113,14 @@ Novas funcionalidades congeladas. Auditoria profunda aguarda aceite.
 
 Na execução local do responsável, os cinco testes de FatiaUmIntegracaoTest passaram, incluindo a evolução de nível. Os 17 erros de FatiaDoisIntegracaoTest ocorreram na preparação por falta de evolucao_nivel no TRUNCATE de aluno. A limpeza agora inclui as duas tabelas explicitamente. Após a correção, Maven package com JDK 21 recompilou os testes e aprovou os 32 casos unitários e MVC. A repetição de verify com PostgreSQL real permanece pendente.
 
+## Auditoria da v1 em 27/12/2026
+
+- Maven offline com Temurin 21.0.13.1 selecionado na sessão e JVM de testes em UTC. `package` gerou o JAR e aprovou 36 testes em DadosAlunoTest, JwtServiceTest, FatiaUmMvcTest, CalendarioTest, AcompanhamentoTest, OperacionalTest, GradeServiceTest e EvolucaoNivelTest.
+- Antes da correção, o MVC aceitou confirmação numérica em uma avulsa. A regressão cobre confirmação explícita, revisão inteira e horários estritos. A virada semanal foi verificada às 03h UTC de 03/01/2027.
+- Node 24.18.0. Passaram lint, typecheck, os 50 testes Vitest e o build de produção. Foram reproduzidas e corrigidas falhas no logout sem configuração do backend e na conversão de entradas inválidas em links.
+- As leituras filtram vigências e limitam o carregamento da próxima aula. O histórico usa contagem por janela e consulta de contagem separada quando uma página posterior à primeira está vazia. A contagem exata ainda depende do volume histórico. Sem cache ou alterações em V1 a V5.
+- Por solicitação do responsável, Docker e Testcontainers não foram executados. Os 25 testes de integração foram compilados. Permanecem sem confirmação em PostgreSQL o rollback após falha no segundo item do lote, a concorrência, os efeitos das escritas, as consultas modificadas e a validação do esquema pelo Hibernate. Playwright integrado e medição de desempenho também ficaram pendentes.
+
 ## Verificação de entrega
 
 Por fatia, executar Maven verify com JDK 21 e Testcontainers PostgreSQL, instalação npm pelo lockfile com Node 24, lint, typecheck, testes unitários e de componentes, build e Playwright integrado com banco descartável. Conferir desktop, celular, teclado e datas em navegador com fuso diferente de São Paulo. Validar Compose e inicialização sem dados de demonstração por padrão. Registrar falhas e limitações no relatório da entrega.

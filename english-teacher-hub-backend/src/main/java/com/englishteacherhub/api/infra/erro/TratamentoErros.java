@@ -20,6 +20,12 @@ public class TratamentoErros {
                 null, erro.getConflitos()));
     }
 
+    @ExceptionHandler({org.springframework.dao.DataAccessException.class, jakarta.persistence.PersistenceException.class,
+            org.springframework.transaction.TransactionException.class})
+    ResponseEntity<Erro> persistencia() {
+        return ResponseEntity.internalServerError().body(new Erro("ERRO_INTERNO", "Não foi possível concluir a operação."));
+    }
+
     @ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class})
     ResponseEntity<Erro> concorrencia() {
         return dominio(ErroApi.versaoDesatualizada());

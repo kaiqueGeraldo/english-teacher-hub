@@ -38,7 +38,7 @@ public class DashboardService {
     Dashboard consultar(LocalDateTime agora) {
         var hoje = agora.toLocalDate();
         var domingo = hoje.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
-        var regras = banco.regras(null);
+        var regras = banco.vigentes(null, domingo, null);
         var sessoes = banco.sessoes(domingo, hoje.plusDays(8));
         var pendentes = historico.pendencias(agora);
         var janela = domingo.datesUntil(hoje.plusDays(8))
@@ -80,7 +80,7 @@ public class DashboardService {
         var fila = new PriorityQueue<>(ORDEM.reversed());
         fila.addAll(banco.proximas(desde, limite));
         var ate = fila.size() == limite ? fila.element().getData() : null;
-        var raizes = banco.raizes(desde, ate);
+        var raizes = banco.raizes(null, desde, ate);
         for (var regra : regras) {
             var data = Calendario.primeira(regra, desde, null);
             while (data != null && regra.ocorre(data)) {

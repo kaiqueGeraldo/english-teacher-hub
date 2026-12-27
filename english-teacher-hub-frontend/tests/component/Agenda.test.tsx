@@ -90,7 +90,7 @@ it("preserva o formulário e só reenvia após revisão manual", async () => {
 });
 
 it("só cria links explícitos HTTP e HTTPS nos materiais", () => {
-  render(<Materiais texto="javascript:void(0) //teste.invalid https://a.invalid http://b.invalid data:text/plain,teste" />);
+  render(<Materiais texto="javascript:void(0) //teste.invalid https://a.invalid http://b.invalid data:text/plain,teste vbscript:teste https://a.invalid/<teste> https://a.invalid/%0D%0A" />);
   const links = screen.getAllByRole("link") as HTMLAnchorElement[];
   expect(links.map(l => l.hostname)).toEqual(["a.invalid", "b.invalid"]);
   for (const link of links) {
@@ -217,15 +217,29 @@ it("remove um marco apenas após confirmar e mantém o nível atual", async () =
   expect(await screen.findByText(/Nível atual: A2/)).toBeTruthy();
 });
 
+it("mantém contatos inválidos como texto no perfil", async () => {
+  const email = "teste@example.invalid\r\nOutra linha";
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ aluno: { nome: "Teste", nivel: "A1", email, whatsapp: "+12345678?text=x" },
+      evolucoesNivel: [], contadores: {}, recorrencias: [], ultimasDificuldades: [] }))
+    .mockResolvedValueOnce(Response.json({ page: 0, total: 0, itens: [] })));
+  render(<PerfilAluno id="a" />);
+  expect((await screen.findByText(/teste@example.invalid/)).closest("a")).toBeNull();
+  expect(screen.getByText("+12345678?text=x").closest("a")).toBeNull();
+});
+
 it("mostra plano, reforços e pagina o histórico", async () => {
   const user = userEvent.setup();
   vi.stubGlobal("fetch", vi.fn()
-    .mockResolvedValueOnce(Response.json({ aluno: { nome: "Teste", nivel: "A1" }, evolucoesNivel: [], contadores: { realizadas: 2, pendentes: 1, remarcadas: 0 }, recorrencias: [],
+    .mockResolvedValueOnce(Response.json({ aluno: { nome: "Teste", nivel: "A1", email: "a+b@example.invalid", whatsapp: "+12025550123" }, evolucoesNivel: [], contadores: { realizadas: 2, pendentes: 1, remarcadas: 0 }, recorrencias: [],
       proximaAula: { ...aula, planejamento: { tema: "Conversação" } },
       ultimasDificuldades: [{ data, dificuldades: "Pretérito", categorias: ["Grammar"] }] }))
     .mockResolvedValueOnce(Response.json({ page: 0, size: 1, total: 2, itens: [aula] }))
     .mockResolvedValueOnce(Response.json({ page: 1, size: 1, total: 2, itens: [{ ...aula, status: "CANCELADA" }] })));
   render(<PerfilAluno id="a" />);
+  expect(await screen.findByRole("link", { name: /a\+b@example.invalid/ }).then(a => a.getAttribute("href")))
+    .toBe("mailto:a%2Bb@example.invalid");
+  expect(document.querySelector('a[href="https://wa.me/12025550123"]')).toBeTruthy();
   expect(await screen.findByText(/Conversação/)).toBeTruthy();
   expect(screen.getByText(/Nenhuma mudança de nível registrada. Nível atual: A1/)).toBeTruthy();
   expect(screen.getByText("Pretérito")).toBeTruthy();

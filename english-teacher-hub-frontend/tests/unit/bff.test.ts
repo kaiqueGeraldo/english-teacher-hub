@@ -20,6 +20,35 @@ it("bloqueia login com origem externa ou ausente antes de chamar o backend", asy
   expect(enviar).not.toHaveBeenCalled();
 });
 
+it("recusa mutações autenticadas sem origem válida, inclusive logout", async () => {
+  const enviar = vi.fn();
+  vi.stubGlobal("fetch", enviar);
+  const id = "00000000-0000-4000-a000-000000000001";
+  for (const [method, rota, executar] of [
+    ["POST", "auth/logout", POST], ["POST", "recorrencias/lote", POST],
+    ["PUT", "alunos/" + id, PUT], ["DELETE", "grades/" + id, DELETE],
+  ] as const) {
+    for (const origem of [undefined, "https://externo.invalid"]) {
+      const headers = new Headers({ cookie: "eth_session=teste" });
+      if (origem) headers.set("origin", origem);
+      const res = await executar(new NextRequest(origin + "/api/" + rota, { method, headers }), ctx(rota));
+      expect(res.status).toBe(403);
+      expect(res.headers.has("set-cookie")).toBe(false);
+    }
+  }
+  expect(enviar).not.toHaveBeenCalled();
+});
+
+it("encerra a sessão local mesmo sem URL configurada para o Spring", async () => {
+  vi.stubEnv("BACKEND_API_URL", "");
+  const req = new NextRequest(origin + "/api/auth/logout", {
+    method: "POST", headers: { origin, cookie: "eth_session=teste" },
+  });
+  const res = await POST(req, ctx("auth/logout"));
+  expect(res.status).toBe(204);
+  expect(res.cookies.get("eth_session")).toMatchObject({ path: "/", value: "", maxAge: 0, httpOnly: true });
+});
+
 it("limita o JWT ao cookie privado de 24h em produção", async () => {
   vi.stubEnv("NODE_ENV", "production");
   const professor = { id: 1, email: "professor@example.invalid" };

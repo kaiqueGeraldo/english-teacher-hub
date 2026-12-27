@@ -1,6 +1,7 @@
 package com.englishteacherhub.api.domain.agenda;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.OptBoolean;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.*;
@@ -12,35 +13,36 @@ public final class DadosAgenda {
 
     public record Revisao(@NotNull @PositiveOrZero Long revisao) {}
     public record Trecho(@Min(1) @Max(7) int diaSemana, @NotNull Tipo tipo,
-            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime inicio,
-            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime fim) {}
+            @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime inicio,
+            @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime fim) {}
     public record Disponibilidade(@NotNull @PositiveOrZero Long revisao, LocalDate vigenteDesde,
-            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime inicio,
-            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime fim,
-            @NotNull List<@Valid @NotNull Trecho> faixas) {}
+            @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime inicio,
+            @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime fim,
+            // Sete dias com até 47 blocos de meia hora entre 00:00 e 23:30.
+            @NotNull @Size(max = 7 * 47) List<@Valid @NotNull Trecho> faixas) {}
     public record Fixo(@NotNull @PositiveOrZero Long revisao, @NotNull UUID alunoId,
             @Min(1) @Max(7) int diaSemana, @NotNull LocalDate desde, LocalDate ateExclusivo,
-            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime inicio,
-            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime fim) {}
+            @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime inicio,
+            @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime fim) {}
     public record HorarioFixo(@Min(1) @Max(7) int diaSemana,
-            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime inicio,
-            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime fim) {}
+            @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime inicio,
+            @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime fim) {}
     public record Lote(@NotNull @PositiveOrZero Long revisao, @NotNull UUID alunoId,
             @NotNull LocalDate desde, LocalDate ateExclusivo,
             @NotEmpty @Size(max = 7) List<@Valid @NotNull HorarioFixo> itens) {}
     public record Alteracao(@NotNull @PositiveOrZero Long revisao, @NotNull LocalDate efetivaEm,
-            @Min(1) @Max(7) int diaSemana, @NotNull @JsonFormat(pattern = "HH:mm") LocalTime inicio,
-            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime fim) {}
+            @Min(1) @Max(7) int diaSemana, @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime inicio,
+            @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime fim) {}
     public record Corte(@NotNull @PositiveOrZero Long revisao, @NotNull LocalDate efetivaEm) {}
     public record Avulsa(@NotNull @PositiveOrZero Long revisao, @NotNull UUID alunoId,
-            @NotNull LocalDate data, @NotNull @JsonFormat(pattern = "HH:mm") LocalTime inicio,
-            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime fim,
+            @NotNull LocalDate data, @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime inicio,
+            @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime fim,
             Boolean permitirForaDaGrade) {
         public Avulsa { permitirForaDaGrade = Boolean.TRUE.equals(permitirForaDaGrade); }
     }
     public record Destino(@NotNull @PositiveOrZero Long revisao, @NotNull LocalDate data,
-            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime inicio,
-            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime fim,
+            @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime inicio,
+            @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime fim,
             Boolean permitirForaDaGrade) {
         public Destino { permitirForaDaGrade = Boolean.TRUE.equals(permitirForaDaGrade); }
     }
@@ -53,7 +55,7 @@ public final class DadosAgenda {
             @JsonFormat(pattern = "HH:mm") LocalTime inicio, @JsonFormat(pattern = "HH:mm") LocalTime fim, Estado status, UUID recorrenciaId, UUID remarcadaDeId, UUID destinoId,
             Plano planejamento, Relato registro, boolean temPlanejamento, boolean pendente,
             int remarcacoesCount, List<Origem> origens) {}
-    public record Bloco(@JsonFormat(pattern = "HH:mm") LocalTime inicio, @JsonFormat(pattern = "HH:mm") LocalTime fim, String tipo, Aula sessao) {}
+    public record Bloco(@JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime inicio, @JsonFormat(pattern = "HH:mm") LocalTime fim, String tipo, Aula sessao) {}
     public record Dia(LocalDate data, List<Bloco> blocos) {}
     public record Semana(long revisao, LocalDate hoje, LocalDate inicio, LocalDate fimExclusivo,
             GradeSemanal grade, List<Dia> dias) {}
@@ -68,7 +70,7 @@ public final class DadosAgenda {
     public record Preparacao(@NotNull @PositiveOrZero Long revisao, @NotBlank @Size(max = 150) String tema,
             @Size(max = 5000) String materiais, @Size(max = 5000) String tarefa) {}
     public record Conclusao(@NotNull @PositiveOrZero Long revisao, @NotBlank @Size(max = 5000) String resumo,
-            @Size(max = 5000) String avancos, @Size(max = 5000) String dificuldades, List<@NotNull Categoria> categorias) {
+            @Size(max = 5000) String avancos, @Size(max = 5000) String dificuldades, @Size(max = 5) List<@NotNull Categoria> categorias) {
         public Conclusao { if (categorias == null) categorias = List.of(); }
     }
     public record Plano(String tema, String materiais, String tarefa) {}
@@ -79,7 +81,7 @@ public final class DadosAgenda {
             List<com.englishteacherhub.api.domain.aluno.EvolucaoNivelRepository.Marco> evolucoesNivel) {}
     public record Contadores(long realizadas, long pendentes, long remarcadas) {}
     public record Historico(List<Aula> itens, int page, int size, long total) {}
-    public record Vaga(@JsonFormat(pattern = "HH:mm") LocalTime inicio,
+    public record Vaga(@JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime inicio,
             @JsonFormat(pattern = "HH:mm") LocalTime fim) {}
     public record DiaLivre(LocalDate data, List<Vaga> faixas) {}
     public record Livres(long revisao, LocalDate inicio, List<DiaLivre> dias, String texto) {}

@@ -25,7 +25,7 @@ public class JwtService {
     }
 
     public String emitir() {
-        Instant agora = Instant.now();
+        Instant agora = java.time.Clock.systemUTC().instant();
         return JWT.create().withIssuer(EMISSOR).withSubject("1")
                 .withIssuedAt(agora).withExpiresAt(agora.plus(Duration.ofHours(24))).sign(algoritmo);
     }
