@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { brasileira, deslocar, diaISO, dias, domingo } from "@/lib/datas";
+import { brasileira, deslocar, diaISO, dias, domingo, hojeSP } from "@/lib/datas";
 import Link from "next/link";
-import { Acompanhamento } from "./Acompanhamento";
+import { Acompanhamento, Origens } from "./Acompanhamento";
 import { consultarAula, enviar } from "@/services/agenda";
 import { ErroApi, mensagem } from "@/services/api";
-import { categorias, type Detalhe, type Operacao, type Painel, type Pedido } from "@/types/agenda";
+import { categorias, type HorarioFixo, type Detalhe, type Operacao, type Painel, type Pedido } from "@/types/agenda";
 import { Disponibilidade, Horas, proposta } from "./Disponibilidade";
 
 type Props = {
@@ -29,16 +29,17 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
   const regra = op.tipo === "regra" ? op.regra : regras.find(r => r.id === aula?.recorrenciaId);
   const [modo, setModo] = useState<keyof typeof titulos>(
     op.tipo === "grade" ? "grade" : op.tipo === "regra" ? "alterar" :
-    op.tipo === "aula" ? (aula?.status === "REALIZADA" ? "registrar" : "planejar") : op.fixa ? "fixa" : "avulsa");
+    op.tipo === "aula" ? (aula?.status === "REALIZADA" || aula?.pendente ? "registrar" : "planejar") : op.fixa ? "fixa" : "avulsa");
   const [grade, setGrade] = useState(op.tipo === "grade" ? op.grade : proposta(semana.inicio));
   const [alunoId, setAluno] = useState("");
-  const [data, setData] = useState(op.tipo === "nova" ? op.data : aula?.data ?? semana.hoje);
+  const [data, setData] = useState(op.tipo === "nova" ? op.data : hojeSP());
   const [dia, setDia] = useState(regra?.diaSemana ?? diaISO(data));
   const [ate, setAte] = useState("");
   const minimo = deslocar(regra && regra.desde > semana.hoje ? regra.desde : semana.hoje, 1);
   const [corte, setCorte] = useState(aula && aula.data > minimo ? aula.data : minimo);
   const base = op.tipo === "nova" ? op.horario : aula ?? regra ?? grade;
   const [horario, setHorario] = useState({ inicio: base.inicio, fim: base.fim });
+  const [extras, setExtras] = useState<HorarioFixo[]>([]);
   const [erro, setErro] = useState<ErroApi>();
   const [ocupado, setOcupado] = useState(false);
   const [revisado, setRevisado] = useState(false);
@@ -66,6 +67,7 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
   const agendada = (detalhe ?? aula)?.status === "AGENDADA";
   const pontual = modo === "remarcar" || modo === "avulsa";
   const fixo = modo === "fixa" || modo === "alterar";
+  const primeiro = { ...horario, diaSemana: dia };
   const antigo = erro?.codigo === "VERSAO_DESATUALIZADA";
   const excecao = pontual && erro?.status === 409 && erro.codigo === "INDISPONIVEL"
     && !erro.conflitos?.some(c => c.motivo === "FORA_DOS_LIMITES");
@@ -91,8 +93,8 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
         return { rota: id ? `grades/${id}` : "grades", dados };
       }
       case "avulsa": return { rota: "sessoes", dados: { ...destino, alunoId } };
-      case "fixa": return { rota: "recorrencias", dados: {
-        ...horario, alunoId, diaSemana: dia, desde: data, ateExclusivo: ate || null,
+      case "fixa": return { rota: "recorrencias/lote", dados: {
+        alunoId, itens: [primeiro, ...extras], desde: data, ateExclusivo: ate ? deslocar(ate, 1) : null,
       } };
       case "cancelar": return { rota: `sessoes/${aula!.ref}/cancelamento`, dados: {} };
       case "remarcar": return { rota: `sessoes/${aula!.ref}/remarcacao`, dados: destino };
@@ -139,15 +141,17 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
       <fieldset disabled={ocupado} className="editor">
         <div className="acoes justify-between">
           <h2 id="editor-titulo">{titulos[modo]}</h2>
+          {aula?.status === "REALIZADA" && <span className="status ATIVO">Realizada</span>}
           <button type="button" className="neutro" onClick={() => fechar()}>Fechar</button>
         </div>
         {aula && <>
           <p><strong>{aula.nome}</strong> · {brasileira(aula.data)} · {aula.inicio} – {aula.fim}</p>
+          <Origens aula={detalhe ?? aula} />
           <Link href={"/alunos/" + aula.alunoId} className="underline">Perfil do aluno</Link>
           {agendada && <strong>Só esta aula</strong>}
           <div className="acoes">
             {agendada && escolha("planejar", "Planejar")}
-            {escolha("registrar", agendada ? "Registrar aula" : "Corrigir registro")}
+            {agendada && escolha("registrar", "Registrar aula")}
             {agendada && escolha("remarcar", "Remarcar")}
             {agendada && escolha("cancelar", "Cancelar aula")}
           </div>
@@ -173,19 +177,36 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
           minimo={deslocar(domingo(semana.hoje), painel.grades.length ? 7 : 0)} />}
         {(pontual || modo === "fixa") && <label>{modo === "fixa" ? "Válido desde" : "Data"}
           <input type="date" required min={modo === "remarcar" ? semana.hoje : undefined} value={data}
-            onChange={e => { limpar(); setData(e.target.value); }} /></label>}
-        {modo === "fixa" && <label>Fim exclusivo (opcional)
-          <input type="date" value={ate} onChange={e => setAte(e.target.value)} /></label>}
+            onChange={e => { limpar(); setData(e.target.value); if (e.target.value && !extras.length) setDia(diaISO(e.target.value)); }} /></label>}
+        {modo === "fixa" && <label>Último dia de aula (opcional)
+          <input type="date" min={data} value={ate} onChange={e => setAte(e.target.value)} /></label>}
         {(modo === "alterar" || modo === "encerrar") && <label>A partir de
           <input type="date" min={minimo} value={corte} required onChange={e => setCorte(e.target.value)} /></label>}
         {fixo && <label>Dia da semana<select value={dia} onChange={e => setDia(Number(e.target.value))}>
           {dias.map((d, i) => <option key={d} value={i || 7}>{d}</option>)}
         </select></label>}
-        {(pontual || fixo) && <Horas valor={horario} mudar={h => { limpar(); setHorario(h); }} />}
+        {(pontual || fixo) && <Horas aula valor={horario} mudar={h => { limpar(); setHorario(h); }} />}
+        {modo === "fixa" && <>
+          {extras.map((item, i) => <fieldset className="editor cartao" key={i}>
+            <legend>Horário {i + 2}</legend>
+            <label>Dia da semana<select value={item.diaSemana} onChange={e =>
+              setExtras(extras.map((v, j) => j === i ? { ...v, diaSemana: Number(e.target.value) } : v))}>
+              {dias.map((d, n) => <option key={d} value={n || 7}>{d}</option>)}
+            </select></label>
+            <Horas aula valor={item} mudar={h => setExtras(extras.map((v, j) => j === i ? { ...v, ...h } : v))} />
+            <button type="button" className="neutro" onClick={() => setExtras(extras.filter((_, j) => j !== i))}>
+              Remover horário {i + 2}</button>
+          </fieldset>)}
+          <button type="button" className="neutro" disabled={extras.length >= 6} onClick={() => {
+            limpar();
+            const anterior = extras.at(-1) ?? primeiro;
+            setExtras([...extras, { ...anterior, diaSemana: anterior.diaSemana % 7 + 1 }]);
+          }}>+ Adicionar dia e horário</button>
+        </>}
         {modo === "cancelar" && <p>O horário será liberado apenas nesta data.</p>}
         {modo === "encerrar" && <p>As aulas deste fixo deixam de ser geradas a partir da data escolhida.</p>}
         {erro && <div role="alert">{erro.message}
-          {erro.conflitos?.map(c => <p key={c.data + c.inicio}>{brasileira(c.data)} · {c.inicio} – {c.fim}</p>)}
+          {erro.conflitos?.map((c, i) => <p key={i}>{brasileira(c.data)} · {c.inicio} – {c.fim}</p>)}
           {(erro.status === 409 || antigo) && <button type="button" className="neutro" onClick={revisar}>
             Atualizar agenda sem perder os dados</button>}
         </div>}

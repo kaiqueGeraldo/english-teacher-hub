@@ -3,6 +3,9 @@ import { X } from "lucide-react";
 import { ErroApi, excluir, mensagem, obter, salvar } from "@/services/api";
 import { niveis, situacoes, type Aluno, type DadosAluno } from "@/types/aluno";
 
+import { CampoTexto } from "./CampoTexto";
+import { WhatsApp } from "./WhatsApp";
+
 export type Acao = { tipo: "novo" } | { tipo: "editar" | "excluir"; aluno: Aluno };
 const campos = {
   nome: "Nome", email: "E-mail", whatsapp: "WhatsApp", objetivo: "Objetivo", cor: "Cor",
@@ -10,8 +13,7 @@ const campos = {
 };
 const chaves = Object.keys(campos) as (keyof DadosAluno)[];
 
-function ler(form: HTMLFormElement) {
-  const dados = new FormData(form);
+function ler(dados: FormData) {
   return Object.fromEntries(chaves.map(key => [key, String(dados.get(key)).trim() || null])) as DadosAluno;
 }
 
@@ -52,7 +54,10 @@ export function Cadastro({ acao, concluir }: { acao: Acao; concluir: (texto?: st
       await excluir(acao.aluno);
       concluir("Aluno excluído.");
     });
-    const dados = ler(e.currentTarget);
+    const form = new FormData(e.currentTarget);
+    const dados = ler(form);
+    if (!dados.whatsapp && form.get("telefoneNacional"))
+      return informar("Confira o WhatsApp para o país selecionado.");
     if (!dados.nome || !dados.objetivo) return informar("Informe nome e objetivo.");
     if (!dados.email && !dados.whatsapp) return informar("Informe um e-mail ou WhatsApp.");
     return executar(async () => {
@@ -72,10 +77,10 @@ export function Cadastro({ acao, concluir }: { acao: Acao; concluir: (texto?: st
       </div>
       {removendo ? <p>Excluir <strong>{atual?.nome}</strong>? Essa ação não pode ser desfeita.</p> :
         <fieldset disabled={ocupado} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <label className="col-span-full">Nome<input name="nome" required maxLength={150} defaultValue={original?.nome} /></label>
+          <CampoTexto nome="nome" titulo="Nome" valor={original?.nome} amplo />
           <p className="col-span-full muted">Informe pelo menos uma forma de contato.</p>
-          <label>E-mail<input name="email" type="email" maxLength={254} defaultValue={original?.email ?? ""} /></label>
-          <label>WhatsApp<input name="whatsapp" type="tel" maxLength={30} defaultValue={original?.whatsapp ?? ""} /></label>
+          <CampoTexto nome="email" titulo="E-mail" valor={original?.email} amplo />
+          <WhatsApp original={original?.whatsapp} />
           <div className="col-span-full flex gap-3">
             <label className="flex-1">Nível<select name="nivel" defaultValue={original?.nivel}>
               {niveis.map(n => <option key={n}>{n}</option>)}
@@ -85,9 +90,9 @@ export function Cadastro({ acao, concluir }: { acao: Acao; concluir: (texto?: st
             </select></label>
             <label>Cor<input type="color" name="cor" defaultValue={original?.cor || "#117567"} /></label>
           </div>
-          <label className="col-span-full">Objetivo<textarea name="objetivo" required maxLength={1000} defaultValue={original?.objetivo} /></label>
-          <label>Observações<textarea name="observacoes" maxLength={5000} defaultValue={original?.observacoes ?? ""} /></label>
-          <label>Combinados<textarea name="observacoesCombinado" maxLength={5000} defaultValue={original?.observacoesCombinado ?? ""} /></label>
+          <CampoTexto nome="objetivo" titulo="Objetivo" valor={original?.objetivo} amplo />
+          <CampoTexto nome="observacoes" titulo="Observações" valor={original?.observacoes} />
+          <CampoTexto nome="observacoesCombinado" titulo="Combinados" valor={original?.observacoesCombinado} />
         </fieldset>}
       {conflito && atual && <div role="alert">
         <strong>Cadastro desatualizado.</strong>

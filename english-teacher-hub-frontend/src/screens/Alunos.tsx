@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, Users } from "
 import { useState } from "react";
 import { useAlunos } from "@/hooks/useAlunos";
 import { situacoes, type Aluno, type Status } from "@/types/aluno";
+import { formatarTelefone } from "@/lib/telefone";
 import { Cadastro, type Acao } from "@/components/Cadastro";
 
 function iniciais(nome: string) {
@@ -75,7 +76,7 @@ function Linha({ aluno, abrir }: { aluno: Aluno; abrir: (acao: Acao) => void }) 
       <span aria-hidden className="avatar" style={{ backgroundColor: aluno.cor + "24", borderColor: aluno.cor }}>{iniciais(aluno.nome)}</span>
       <Link className="underline" href={"/alunos/" + aluno.id}><strong>{aluno.nome}</strong></Link>
     </div></td>
-    <td className="muted"><div>{aluno.email}</div><div>{aluno.whatsapp}</div></td>
+    <td className="muted"><div>{aluno.email}</div><div>{aluno.whatsapp && formatarTelefone(aluno.whatsapp)}</div></td>
     <td><span className="nivel">{aluno.nivel}</span></td>
     <td><span className={`status ${aluno.status}`}>{situacoes[aluno.status]}</span></td>
     <td><div className="flex justify-end gap-1">

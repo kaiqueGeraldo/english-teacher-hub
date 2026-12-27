@@ -17,3 +17,5 @@ export function indice(hora: string) {
 }
 export const horas = Array.from({ length: 48 }, (_, i) =>
   String(Math.floor(i / 2)).padStart(2, "0") + (i % 2 ? ":30" : ":00"));
+
+export const umaHora = (inicio: string) => ({ inicio, fim: horas[indice(inicio) + 2] ?? "23:30" });

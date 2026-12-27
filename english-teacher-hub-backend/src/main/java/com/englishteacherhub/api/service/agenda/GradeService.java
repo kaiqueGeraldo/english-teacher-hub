@@ -20,13 +20,28 @@ public class GradeService {
     private final ControleAgenda controle;
 
     private GradeSemanal montar(Grade grade) {
-        var trechos = banco.faixas(grade.getId()).stream()
-                .map(f -> new Trecho(f.getDiaSemana(), f.getTipo(), f.getInicio(), f.getFim())).toList();
-        return new GradeSemanal(grade.getId(), grade.getVigenteDesde(), grade.getInicio(), grade.getFim(), trechos);
+        return montar(List.of(grade)).getFirst();
+    }
+
+    private List<GradeSemanal> montar(List<Grade> grades) {
+        var trechos = new HashMap<UUID, List<Trecho>>();
+        for (var faixa : banco.faixas(grades.stream().map(Grade::getId).toList())) {
+            trechos.computeIfAbsent(faixa.getGradeId(), id -> new ArrayList<>())
+                    .add(new Trecho(faixa.getDiaSemana(), faixa.getTipo(), faixa.getInicio(), faixa.getFim()));
+        }
+        return grades.stream().map(g -> new GradeSemanal(g.getId(), g.getVigenteDesde(), g.getInicio(),
+                g.getFim(), trechos.getOrDefault(g.getId(), List.of()))).toList();
+    }
+
+    List<GradeSemanal> versoes(LocalDate desde, LocalDate ate) {
+        var grades = banco.grades();
+        int inicio = 0;
+        while (inicio + 1 < grades.size() && !grades.get(inicio + 1).getVigenteDesde().isAfter(desde)) inicio++;
+        return montar(grades.stream().skip(inicio).takeWhile(g -> ate == null || g.getVigenteDesde().isBefore(ate)).toList());
     }
 
     public Lista<GradeSemanal> listar() {
-        return new Lista<>(banco.revisao(), banco.grades().stream().map(this::montar).toList());
+        return new Lista<>(banco.revisao(), montar(banco.grades()));
     }
 
     GradeSemanal vigente(LocalDate data) {
@@ -34,17 +49,16 @@ public class GradeService {
                 .findFirst().map(this::montar).orElse(null);
     }
 
-    void validarRegra(Recorrencia regra) {
-        var grades = banco.grades();
+    void validarRegra(Recorrencia regra, List<GradeSemanal> grades) {
         var primeiraData = primeira(regra, regra.getDesde(), null);
         exigir(primeiraData != null, "A vigência deve incluir pelo menos uma aula.");
-        exigir(!grades.isEmpty() && !primeiraData.isBefore(grades.getFirst().getVigenteDesde()),
+        exigir(!grades.isEmpty() && !primeiraData.isBefore(grades.getFirst().vigenteDesde()),
                 "Configure a grade antes de criar horários fixos.");
         LocalDate ate = null;
         for (var grade : grades.reversed()) {
-            var data = primeira(regra, grade.getVigenteDesde(), ate);
-            if (data != null) disponibilidade(montar(grade), data, regra.getInicio(), regra.getFim(), false);
-            ate = grade.getVigenteDesde();
+            var data = primeira(regra, grade.vigenteDesde(), ate);
+            if (data != null) disponibilidade(grade, data, regra.getInicio(), regra.getFim(), false);
+            ate = grade.vigenteDesde();
         }
     }
 

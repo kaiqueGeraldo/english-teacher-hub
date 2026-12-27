@@ -119,7 +119,7 @@ class FatiaUmMvcTest {
         when(aluno.getVersao()).thenReturn(1L);
         when(alunos.findById(id)).thenReturn(Optional.of(aluno));
         mvc.perform(put("/alunos/" + id).header("Authorization", bearer).contentType("application/json").content("""
-                {"nome":"Teste","nivel":"A1","objetivo":"Teste","whatsapp":"123456789",
+                {"nome":"Teste","nivel":"A1","objetivo":"Teste","whatsapp":"+12025550123",
                 "cor":"#abcdef","status":"ATIVO","versao":0}
                 """)).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("VERSAO_DESATUALIZADA"));
         verify(aluno, never()).atualizar(any());

@@ -2,8 +2,10 @@ export type Horario = { inicio: string; fim: string };
 export type Tipo = "BLOQUEADO" | "INTERVALO" | "LIVRE";
 export type Faixa = Horario & { diaSemana: number; tipo: Tipo };
 export type Grade = Horario & { id?: string; vigenteDesde: string; faixas: Faixa[] };
+export type HorarioFixo = Horario & { diaSemana: number };
 export type Aula = Horario & {
   ref: string; alunoId: string; nome: string; cor: string; data: string;
+  pendente: boolean; temPlanejamento: boolean; remarcacoesCount: number; origens: (Horario & { data: string })[];
   recorrenciaId: string | null; status: "AGENDADA" | "REALIZADA" | "CANCELADA" | "REMARCADA";
 };
 export type Bloco = Horario & ({ tipo: "AULA"; sessao: Aula } | { tipo: Tipo; sessao: null });
@@ -30,6 +32,7 @@ export type Detalhe = Aula & { id: string | null; planejamento: Plano | null; re
   remarcadaDeId: string | null; destinoId: string | null };
 export type Perfil = { aluno: import("./aluno").Aluno; revisao: number; proximaAula: Detalhe | null;
   ultimasDificuldades: { data: string; dificuldades: string; categorias: Registro["categorias"] }[];
+  contadores: { realizadas: number; pendentes: number; remarcadas: number };
   recorrencias: Regra[] };
 export type Historico = { itens: Detalhe[]; page: number; size: number; total: number };
 export type Livres = { revisao: number; inicio: string; dias: { data: string; faixas: Horario[] }[]; texto: string };
@@ -38,7 +41,7 @@ export type Pedido =
   | { rota: `sessoes/${string}/planejamento`; dados: Plano }
   | { rota: `sessoes/${string}/registro`; dados: Registro }
   | { rota: "grades" | `grades/${string}`; dados: Omit<Grade, "id"> }
-  | { rota: "recorrencias"; dados: Omit<Regra, "id"> }
+  | { rota: "recorrencias/lote"; dados: Pick<Regra, "alunoId" | "desde" | "ateExclusivo"> & { itens: HorarioFixo[] } }
   | { rota: `recorrencias/${string}/alteracoes`; dados: Horario & { diaSemana: number; efetivaEm: string } }
   | { rota: `recorrencias/${string}/encerramento`; dados: { efetivaEm: string } }
   | { rota: "sessoes"; dados: Horario & { data: string; alunoId: string; permitirForaDaGrade: boolean } }

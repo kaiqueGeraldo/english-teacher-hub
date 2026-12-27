@@ -1,5 +1,6 @@
 package com.englishteacherhub.api.domain.agenda;
 
+import com.englishteacherhub.api.domain.agenda.DadosAgenda.*;
 import java.time.*;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -48,5 +49,35 @@ public class HistoricoRepository {
                         rs.getObject("recorrencia_id", UUID.class), rs.getObject("remarcada_de_id", UUID.class)),
                         rs.getObject("destino", UUID.class)));
         return new Pagina(itens, total);
+    }
+
+    public Contadores contadores(UUID aluno, LocalDateTime agora) {
+        return jdbc.queryForObject(BASE + """
+                select count(*) filter (where status = 'REALIZADA'),
+                       count(*) filter (where status = 'AGENDADA'),
+                       count(*) filter (where status = 'REMARCADA') from passadas
+                """, Map.of("aluno", aluno, "dia", agora.toLocalDate(), "hora", agora.toLocalTime()),
+                (rs, i) -> new Contadores(rs.getLong(1), rs.getLong(2), rs.getLong(3)));
+    }
+
+    // A primeira chave é o id da origem imediata, inclusive para destinos ainda sem flush.
+    public Map<UUID, List<Origem>> origens(Collection<Sessao> aulas) {
+        var ids = aulas.stream().map(Sessao::getRemarcadaDeId).filter(Objects::nonNull).distinct().toList();
+        var mapa = new HashMap<UUID, List<Origem>>();
+        if (ids.isEmpty()) return mapa;
+        jdbc.query("""
+                with recursive caminho(chave, anterior, data, inicio, fim, nivel) as (
+                    select id, remarcada_de_id, data, inicio, fim, 1 from sessao where id in (:ids)
+                    union all
+                    select c.chave, s.remarcada_de_id, s.data, s.inicio, s.fim, c.nivel + 1
+                    from caminho c join sessao s on s.id = c.anterior
+                )
+                select chave, data, inicio, fim from caminho order by nivel
+                """, Map.of("ids", ids), rs -> {
+            mapa.computeIfAbsent(rs.getObject("chave", UUID.class), k -> new ArrayList<>())
+                    .add(new Origem(rs.getObject("data", LocalDate.class), rs.getObject("inicio", LocalTime.class),
+                            rs.getObject("fim", LocalTime.class)));
+        });
+        return mapa;
     }
 }

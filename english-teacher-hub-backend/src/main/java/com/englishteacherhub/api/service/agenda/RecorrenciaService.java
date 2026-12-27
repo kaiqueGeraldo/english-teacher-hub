@@ -29,15 +29,49 @@ public class RecorrenciaService {
         long revisao = controle.iniciar(dados.revisao());
         var regra = new Recorrencia(null, dados.alunoId(), dados.diaSemana(), dados.inicio(), dados.fim(),
                 dados.desde(), dados.ateExclusivo(), null);
-        reservar(regra);
+        reservar(List.of(regra), false);
         return new RegraSalva(revisao, regra);
     }
 
-    private void reservar(Recorrencia regra) {
-        controle.ativo(regra.getAlunoId());
-        horario(regra.getInicio(), regra.getFim());
-        grades.validarRegra(regra);
-        for (var outra : banco.regras(null)) {
+    @Transactional
+    public Lista<Recorrencia> lote(Lote dados) {
+        long revisao = controle.iniciar(dados.revisao());
+        var novas = dados.itens().stream().map(i -> new Recorrencia(null, dados.alunoId(),
+                i.diaSemana(), i.inicio(), i.fim(), dados.desde(), dados.ateExclusivo(), null)).toList();
+        reservar(novas, true);
+        return new Lista<>(revisao, novas);
+    }
+
+    // O lote compartilha aluno e vigência. Valida inclusive as linhas anteriores antes de inserir.
+    private void reservar(List<Recorrencia> novas, boolean lote) {
+        var base = novas.getFirst();
+        controle.ativo(base.getAlunoId());
+        var versoes = grades.versoes(base.getDesde(), base.getAteExclusivo());
+        var existentes = new ArrayList<>(banco.regras(null));
+        var sessoes = banco.sessoes(base.getDesde(), base.getAteExclusivo());
+        var falhas = new ArrayList<ErroApi>();
+        var mensagens = new ArrayList<String>();
+        for (int i = 0; i < novas.size(); i++) {
+            var regra = novas.get(i);
+            try {
+                horario(regra.getInicio(), regra.getFim());
+                grades.validarRegra(regra, versoes);
+                validarConflitos(regra, existentes, sessoes);
+                existentes.add(regra);
+            } catch (ErroApi erro) {
+                if (!lote) throw erro;
+                var dia = DayOfWeek.of(regra.getDiaSemana()).getDisplayName(
+                        java.time.format.TextStyle.FULL, Locale.forLanguageTag("pt-BR"));
+                falhas.add(erro);
+                mensagens.add("Item %d · %s %s–%s. %s".formatted(i + 1, dia, regra.getInicio(), regra.getFim(), erro.getMessage()));
+            }
+        }
+        if (!falhas.isEmpty()) throw ErroApi.lote(mensagens, falhas);
+        novas.forEach(banco::inserir);
+    }
+
+    private void validarConflitos(Recorrencia regra, List<Recorrencia> existentes, List<Sessao> sessoes) {
+        for (var outra : existentes) {
             if (regra.getDiaSemana() != outra.getDiaSemana()
                     || !cruza(regra.getInicio(), regra.getFim(), outra.getInicio(), outra.getFim())) continue;
             var data = primeira(regra, outra.getDesde(), outra.getAteExclusivo());
@@ -50,7 +84,7 @@ public class RecorrenciaService {
             anterior = controle.buscar(Recorrencia.class, anterior).getAnteriorId();
         var excecoes = new ErroApi(CONFLICT, "EXCECAO_EXISTENTE",
                 "O novo horário recriaria uma aula cancelada ou remarcada. Escolha outra vigência.");
-        for (var aula : banco.sessoes(regra.getDesde(), regra.getAteExclusivo())) {
+        for (var aula : sessoes) {
             if (!regra.ocorre(aula.getData())) continue;
             if (aula.ocupa() && cruza(regra.getInicio(), regra.getFim(), aula.getInicio(), aula.getFim()))
                 throw colisao(aula.getData(), aula.getInicio(), aula.getFim());
@@ -58,7 +92,6 @@ public class RecorrenciaService {
                 excecoes.comConflito(aula.getData(), aula.getInicio(), aula.getFim());
         }
         if (excecoes.getConflitos() != null) throw excecoes;
-        banco.inserir(regra);
     }
 
     @Transactional
@@ -68,7 +101,7 @@ public class RecorrenciaService {
         var nova = new Recorrencia(null, anterior.getAlunoId(), dados.diaSemana(), dados.inicio(), dados.fim(),
                 dados.efetivaEm(), anterior.getAteExclusivo(), id);
         cortar(anterior, dados.efetivaEm());
-        reservar(nova);
+        reservar(List.of(nova), false);
         return new Mudanca(revisao, anterior, nova);
     }
 

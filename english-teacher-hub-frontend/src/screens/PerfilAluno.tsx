@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { VerPlano } from "@/components/Acompanhamento";
+import { Cadastro } from "@/components/Cadastro";
+import { situacoes } from "@/types/aluno";
+import { formatarTelefone } from "@/lib/telefone";
+import { Origens, VerPlano } from "@/components/Acompanhamento";
 import { brasileira, deslocar, dias } from "@/lib/datas";
 import { historico, perfil } from "@/services/agenda";
 import { mensagem } from "@/services/api";
@@ -10,42 +13,80 @@ import type { Detalhe, Historico, Perfil } from "@/types/agenda";
 
 const estados = { AGENDADA: "Pendente", REALIZADA: "Realizada", CANCELADA: "Cancelada", REMARCADA: "Remarcada" };
 
+function Categorias({ itens }: { itens: string[] }) {
+  return <div className="acoes">{itens.map(c => <span key={c} className={"chip " + c}>{c}</span>)}</div>;
+}
+
+function AbrirAula({ aula, texto }: { aula: Detalhe; texto: string }) {
+  return <Link className="acao-aula" href={{ pathname: "/agenda", query: { data: aula.data, aula: aula.ref } }}>
+    {texto} →</Link>;
+}
+
 function AulaPassada({ aula }: { aula: Detalhe }) {
   const { registro } = aula;
   return <article className="lista p-5 space-y-2 whitespace-pre-wrap">
     <div className="acoes">
       <strong>{brasileira(aula.data)} · {aula.inicio} – {aula.fim}</strong>
-      <span className="status">{estados[aula.status]}</span>
+      <span className={"status " + aula.status}>{estados[aula.status]}</span>
     </div>
-    {aula.remarcadaDeId && <p>Remarcada de · {aula.remarcadaDeId}</p>}
-    {aula.destinoId && <p>Remarcada para · {aula.destinoId}</p>}
+    <Origens aula={aula} />
     <VerPlano plano={aula.planejamento} />
     {registro && <>
       <p><strong>Resumo</strong> · {registro.resumo}</p>
       {registro.avancos && <p><strong>Avanços</strong> · {registro.avancos}</p>}
       {registro.dificuldades && <p><strong>Dificuldades</strong> · {registro.dificuldades}</p>}
-      <p className="muted">{registro.categorias.join(" · ")}</p>
+      <Categorias itens={registro.categorias} />
     </>}
+    {aula.status === "AGENDADA" && <AbrirAula aula={aula} texto="Registrar aula" />}
+    {aula.status === "REALIZADA" && <AbrirAula aula={aula} texto="Corrigir registro" />}
   </article>;
 }
 
-function Resumo({ dados }: { dados: Perfil }) {
-  const { aluno, proximaAula: aula, ultimasDificuldades, recorrencias } = dados;
+function Resumo({ dados, editar }: { dados: Perfil; editar: () => void }) {
+  const { aluno, proximaAula: aula, ultimasDificuldades, recorrencias, contadores } = dados;
   return <>
-    <div><h1>{aluno.nome}</h1><p>{aluno.nivel} · {aluno.objetivo}</p></div>
+    <section className="lista p-5 space-y-4">
+      <div className="acoes">
+        <span aria-hidden className="avatar" style={{ borderColor: aluno.cor, backgroundColor: aluno.cor + "33" }}>
+          {aluno.nome.split(/\s+/).slice(0, 2).map(p => p[0]).join("").toUpperCase()}</span>
+        <h1>{aluno.nome}</h1>
+        <span className="nivel">Nível {aluno.nivel}</span>
+        <span className={"status " + aluno.status}>{situacoes[aluno.status]}</span>
+        <button className="neutro sm:ml-auto" onClick={editar}>Editar aluno</button>
+      </div>
+      <div className="acoes">
+        {aluno.whatsapp && (/^\+[1-9]\d{7,14}$/.test(aluno.whatsapp)
+          ? <a className="underline" target="_blank" rel="noopener noreferrer" href={"https://wa.me/" + aluno.whatsapp.slice(1)}>
+            {formatarTelefone(aluno.whatsapp)}</a> : <span>{aluno.whatsapp}</span>)}
+        {aluno.email && <a className="underline" href={"mailto:" + encodeURIComponent(aluno.email).replace("%40", "@")}>{aluno.email}</a>}
+      </div>
+      <p className="whitespace-pre-wrap"><strong>Objetivo</strong> · {aluno.objetivo}</p>
+      <dl className="cartao grid grid-cols-3 text-center">
+        {Object.entries({ Realizadas: contadores.realizadas, Pendentes: contadores.pendentes, Remarcadas: contadores.remarcadas })
+          .map(([titulo, total]) => <div key={titulo} className="flex flex-col-reverse">
+            <dt className="text-xs">{titulo}</dt><dd className="text-xl font-semibold">{total}</dd></div>)}
+      </dl>
+    </section>
+    {(aluno.observacoes || aluno.observacoesCombinado) &&
+      <section className="lista p-5 grid gap-4 md:grid-cols-2 whitespace-pre-wrap">
+        {aluno.observacoes && <div><h2>Observações</h2>{aluno.observacoes}</div>}
+        {aluno.observacoesCombinado && <div><h2>Combinados</h2>{aluno.observacoesCombinado}</div>}
+      </section>}
     <div className="grid gap-4 md:grid-cols-2">
       <section className="lista p-5 space-y-3">
         <h2>Próxima aula</h2>
         {aula ? <>
           <strong>{brasileira(aula.data)} · {aula.inicio} – {aula.fim}</strong>
+          <Origens aula={aula} />
           <VerPlano plano={aula.planejamento} />
+          <AbrirAula aula={aula} texto={aula.planejamento ? "Abrir na agenda" : "Planejar aula"} />
         </> : <p>Nenhuma aula agendada.</p>}
       </section>
       <section className="lista p-5 space-y-3">
         <h2>Últimos pontos de reforço</h2>
         {!ultimasDificuldades.length && <p>Nenhuma dificuldade registrada.</p>}
         {ultimasDificuldades.map((item, i) => <div key={i}>
-          <strong>{brasileira(item.data)}</strong> {item.categorias.join(" · ")}
+          <strong>{brasileira(item.data)}</strong> <Categorias itens={item.categorias} />
           <p className="whitespace-pre-wrap">{item.dificuldades}</p>
         </div>)}
       </section>
@@ -62,6 +103,8 @@ function Resumo({ dados }: { dados: Perfil }) {
 export function PerfilAluno({ id }: { id: string }) {
   const [dados, definir] = useState<Perfil>();
   const [pagina, mostrar] = useState<Historico>();
+  const [editando, editar] = useState(false);
+  const [versao, atualizar] = useState(0);
   const [page, mudar] = useState(0);
   const [erro, falhar] = useState("");
   useEffect(() => {
@@ -70,7 +113,7 @@ export function PerfilAluno({ id }: { id: string }) {
       if (!controle.signal.aborted) falhar(mensagem(e));
     });
     return () => controle.abort();
-  }, [id]);
+  }, [id, versao]);
   useEffect(() => {
     const controle = new AbortController();
     historico(id, page, controle.signal).then(p => {
@@ -83,7 +126,14 @@ export function PerfilAluno({ id }: { id: string }) {
   return <div className="perfil space-y-5">
     <Link href="/alunos" className="underline">Voltar para alunos</Link>
     {erro && <p role="alert">{erro} <button className="neutro" onClick={() => location.reload()}>Recarregar</button></p>}
-    {dados ? <Resumo dados={dados} /> : !erro && <p role="status">Carregando perfil…</p>}
+    {dados && editando && <Cadastro acao={{ tipo: "editar", aluno: dados.aluno }} concluir={texto => {
+      editar(false);
+      if (texto) {
+        falhar("");
+        atualizar(v => v + 1);
+      }
+    }} />}
+    {dados ? <Resumo dados={dados} editar={() => editar(true)} /> : !erro && <p role="status">Carregando perfil…</p>}
     <h2>Histórico de aulas</h2>
     {pagina?.page === page ? <>
       {!pagina.total && <p>Nenhuma aula anterior.</p>}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { dias, horas } from "@/lib/datas";
+import { dias, horas, umaHora } from "@/lib/datas";
 import type { Faixa, Grade, Horario, Tipo } from "@/types/agenda";
 
 export function proposta(vigenteDesde: string): Grade {
@@ -11,11 +11,11 @@ export function proposta(vigenteDesde: string): Grade {
   return { vigenteDesde, inicio: "07:00", fim: "21:00", faixas };
 }
 
-export function Horas({ valor, mudar }: { valor: Horario; mudar: (v: Horario) => void }) {
+export function Horas({ valor, mudar, aula = false }: { aula?: boolean; valor: Horario; mudar: (v: Horario) => void }) {
   return <div className="par">
     {(["inicio", "fim"] as const).map(campo => <label key={campo}>{campo === "inicio" ? "Início" : "Fim"}
-      <select value={valor[campo]} onChange={e => mudar({ inicio: valor.inicio, fim: valor.fim, [campo]: e.target.value })}>
-        {horas.map(h => <option key={h}>{h}</option>)}
+      <select value={valor[campo]} onChange={e => mudar(aula && campo === "inicio" ? umaHora(e.target.value) : { inicio: valor.inicio, fim: valor.fim, [campo]: e.target.value })}>
+        {horas.map(h => <option key={h} disabled={aula && (campo === "inicio" ? h === "23:30" : h <= valor.inicio)}>{h}</option>)}
       </select>
     </label>)}
   </div>;

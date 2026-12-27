@@ -1,24 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Settings2 } from "lucide-react";
 import { CopiarLivres } from "@/components/CopiarLivres";
 import { EditorAgenda } from "@/components/EditorAgenda";
 import { QuadroSemana } from "@/components/Semana";
 import { proposta } from "@/components/Disponibilidade";
 import { useAgenda } from "@/hooks/useAgenda";
-import { brasileira, deslocar, dias, domingo, hojeSP, horas, indice } from "@/lib/datas";
+import { brasileira, deslocar, dias, domingo, hojeSP, umaHora } from "@/lib/datas";
 import type { Operacao } from "@/types/agenda";
 
-export function Agenda() {
-  const { painel, erro, lendo, atualizar } = useAgenda();
+export function Agenda({ dataInicial, referencia }: { dataInicial?: string; referencia?: string }) {
+  const { painel, erro, lendo, atualizar } = useAgenda(dataInicial);
   const [op, abrir] = useState<Operacao>();
-  const [aviso, avisar] = useState("");
+  const [aviso, avisar] = useState(0);
+  const [atalho, definirAtalho] = useState(referencia);
+  useEffect(() => {
+    if (!aviso) return;
+    const timer = setTimeout(() => avisar(0), 4000);
+    return () => clearTimeout(timer);
+  }, [aviso]);
   const falha = erro && <div role="alert">{erro} <button className="neutro"
     onClick={() => atualizar(painel?.semana.inicio ?? domingo(hojeSP()))}>Atualizar agenda</button></div>;
   if (!painel) return falha || <p role="status">Carregando agenda…</p>;
   const { semana, grades, regras, alunos } = painel;
   const { hoje, inicio, grade } = semana;
+  const selecionada = atalho && semana.dias.flatMap(d => d.blocos).find(b => b.sessao?.ref === atalho)?.sessao;
+  const editor: Operacao | undefined = op ?? (selecionada ? { tipo: "aula", aula: selecionada } : undefined);
   const atual = domingo(hoje);
   const futuras = grades.filter(g => g.vigenteDesde > hoje);
   let vigencia = inicio > atual ? inicio : deslocar(atual, 7);
@@ -27,13 +35,15 @@ export function Agenda() {
   }
   const modelo = grade ?? grades[0] ?? proposta(atual);
   function navegar(data: string) {
-    avisar("");
+    definirAtalho(undefined);
+    avisar(0);
     void atualizar(data);
   }
   function fechar(data?: string) {
+    definirAtalho(undefined);
     abrir(undefined);
     if (data) {
-      avisar("Alteração salva.");
+      avisar(Date.now());
       void atualizar(domingo(data));
     }
   }
@@ -45,13 +55,14 @@ export function Agenda() {
           grade: { ...modelo, id: undefined, vigenteDesde: vigencia },
         })}><Settings2 />Nova disponibilidade</button>}
         {grade && <button className="primario" onClick={() => abrir({ tipo: "nova", fixa: false,
-          data: inicio === atual ? hoje : inicio,
-          horario: { inicio: grade.inicio, fim: horas[indice(grade.inicio) + 1] },
+          data: hojeSP(), horario: umaHora(grades.filter(g => g.vigenteDesde <= hoje).at(-1)?.inicio ?? grade.inicio),
         })}><Plus />Nova aula</button>}
       </div>
     </div>
     {falha}
-    {aviso && <p className="sucesso" role="status">{aviso}</p>}
+    {aviso > 0 && <div className="sucesso toast acoes" role="status">Alteração salva.
+      <button className="icone" aria-label="Fechar aviso" onClick={() => avisar(0)}>×</button></div>}
+    {atalho && !selecionada && <p role="alert">A aula não está mais disponível nesta semana.</p>}
     {!grades.length ? <div className="lista vazio">
       <h2>Configure sua primeira semana</h2>
       <p>Segunda a sexta, das 07:00 às 21:00, com intervalo das 11:00 às 12:30.<br />
@@ -61,6 +72,9 @@ export function Agenda() {
       <div className="acoes justify-between">
         <h2 aria-live="polite">{brasileira(inicio)} a {brasileira(deslocar(inicio, 6))}</h2>
         <div className="acoes">
+          <CopiarLivres key={inicio + semana.revisao} inicio={inicio} />
+          <input type="date" className="calendario" aria-label="Ir para a semana de" key={inicio}
+            defaultValue={inicio} onChange={e => { if (e.target.value) navegar(domingo(e.target.value)); }} />
           <button className="neutro" aria-label="Semana anterior" onClick={() => navegar(deslocar(inicio, -7))}><ChevronLeft /></button>
           <button className="neutro" onClick={() => navegar(domingo(hojeSP()))}>Hoje</button>
           <button className="neutro" aria-label="Próxima semana" onClick={() => navegar(deslocar(inicio, 7))}><ChevronRight /></button>
@@ -80,11 +94,10 @@ export function Agenda() {
             Desde {brasileira(g.vigenteDesde)} · {g.inicio} – {g.fim}</button>)}
         </details>}
       </div>
-      <CopiarLivres key={inicio + semana.revisao} inicio={inicio} />
-      {lendo && <p role="status">Atualizando semana…</p>}
+      {lendo && <p className="sr-only" role="status">Atualizando semana…</p>}
       {!grade && <p>Nenhuma grade vigente nesta semana.</p>}
       <QuadroSemana semana={semana} abrir={abrir} />
     </>}
-    {op && <EditorAgenda painel={painel} op={op} fechar={fechar} atualizar={() => atualizar(inicio)} />}
+    {editor && <EditorAgenda painel={painel} op={editor} fechar={fechar} atualizar={() => atualizar(inicio)} />}
   </section>;
 }

@@ -50,7 +50,7 @@ test("agenda semanal com rolagem interna e navegação", async ({ page }, info) 
   await editor.getByRole("checkbox").check();
   await botao(page, "Salvar").click();
   await expect(editor).toBeHidden();
-  await botao(page, "Bruno Seixas, " + data + ", 11:00 – 11:30").click();
+  await quadro.getByRole("button", { name: "Bruno Seixas, " + data + ", 11:00 – 12:00" }).click();
   await botao(page, "Cancelar aula").click();
   await botao(page, "Confirmar cancelamento").click();
   await expect(editor).toBeHidden();

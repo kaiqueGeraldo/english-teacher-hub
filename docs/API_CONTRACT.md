@@ -10,7 +10,7 @@ JWT HS256 de 24 horas, sem renovação ou revogação na v1. Cookie HttpOnly, Sa
 
 Login no Spring retorna `{token, professor: {id, email}}` e no BFF apenas `{id, email}`. ID do professor numérico. O BFF encerra a sessão com 204 mesmo após expiração. Erros de campo em `campos` como mapa de strings.
 
-Busca parcial por `nome` sem distinguir maiúsculas, ordenação por nome e id. Limites em caracteres para nome (150), email (254), whatsapp (30), objetivo (1000) e cada observação (5000). Opcionais vazios equivalem a null.
+Busca parcial por `nome` sem distinguir maiúsculas, ordenação por nome e id. Limites em caracteres para nome (150), email (254), whatsapp (E.164, sinal + seguido por 8 a 15 dígitos, primeiro diferente de zero), objetivo (1000) e cada observação (5000). Opcionais vazios equivalem a null.
 
 | Método e caminho | Entrada e saída |
 | --- | --- |
@@ -42,6 +42,7 @@ Consultas de agenda incluem revisao numérica. Toda mutação desta seção rece
 | PUT /grades/{id} | Mesmos dados. Editar só versão futura sem mudar vigenteDesde → grade |
 | GET /recorrencias | Query alunoId opcional → itens com regras e vigências |
 | POST /recorrencias | alunoId, diaSemana, inicio, fim, desde e ateExclusivo opcional → regra com id |
+| POST /recorrencias/lote | revisao, alunoId, desde, ateExclusivo opcional e itens (1 a 7 horários com diaSemana, inicio, fim) → 201 {revisao, itens} com regras independentes. Uma única revisão. Qualquer erro desfaz tudo e a mensagem indica o item, o dia da semana e o horário de cada item inválido na validação de negócio. O código HTTP e o código de erro seguem a primeira falha |
 | POST /recorrencias/{id}/alteracoes | efetivaEm, diaSemana, inicio, fim → regra anterior encerrada e nova regra com anteriorId, herdando limite final |
 | POST /recorrencias/{id}/encerramento | efetivaEm → regra encerrada em limite exclusivo |
 | POST /sessoes | alunoId, data, inicio, fim, permitirForaDaGrade opcional (false por padrão) → sessão avulsa |
@@ -58,3 +59,9 @@ Permitir plano, cancelamento e remarcação em AGENDADA. Apenas avulsas e remarc
 ### Formatos da Fatia 3
 
 Os PUTs recebem campos no primeiro nível junto com revisao e retornam {revisao, sessao}. A sessão detalhada inclui planejamento {tema, materiais, tarefa} e registro {resumo, avancos, dificuldades, categorias}, ambos anuláveis. Categorias omitidas equivalem a []. No perfil, proximaAula é a primeira AGENDADA com início futuro, no formato detalhado. ultimasDificuldades contém {data, dificuldades, categorias}. O histórico inclui inícios até o instante atual, inclusive terminais, em ordem decrescente de data e hora. A exportação retorna {revisao, inicio, dias: [{data, faixas: [{inicio, fim}]}], texto}, omitindo dias sem vagas.
+
+### Agenda e perfil
+
+- Tema limitado a 150 caracteres. Materiais, tarefa, resumo, avanços e dificuldades aceitam até 5000 caracteres cada. A interface converte o último dia inclusivo para ateExclusivo somando um dia civil.
+- Aulas resumidas e detalhadas incluem temPlanejamento, remarcacoesCount e origens, uma lista de {data, inicio, fim} da origem imediata até a primeira aula. A semana omite o conteúdo pedagógico. O campo pendente indica AGENDADA com início já alcançado em São Paulo.
+- Perfil inclui contadores {realizadas, pendentes, remarcadas} de aulas com início até agora, incluindo pendentes projetadas. Remarcadas conta as origens com status REMARCADA.

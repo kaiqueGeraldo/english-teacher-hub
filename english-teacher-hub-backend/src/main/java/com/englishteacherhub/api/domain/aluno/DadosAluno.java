@@ -4,7 +4,7 @@ import jakarta.validation.constraints.*;
 
 public record DadosAluno(
         @NotBlank(message = "Campo obrigatório.") @Size(max = 150, message = "Use no máximo {max} caracteres.") String nome,
-        @Size(max = 30, message = "Use no máximo {max} caracteres.") String whatsapp,
+        @Size(max = 16) @Pattern(regexp = "^\\+[1-9]\\d{7,14}$", message = "Informe o WhatsApp com código do país.") String whatsapp,
         @Email(message = "E-mail inválido.") @Size(max = 254, message = "Use no máximo {max} caracteres.") String email,
         @NotNull(message = "Campo obrigatório.") Nivel nivel,
         @NotBlank(message = "Campo obrigatório.") @Size(max = 1000, message = "Use no máximo {max} caracteres.") String objetivo,

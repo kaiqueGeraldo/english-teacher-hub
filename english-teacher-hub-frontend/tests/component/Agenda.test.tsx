@@ -19,6 +19,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const data = "2026-12-27";
 const aula: Aula = { data, ref: "r_teste", nome: "Teste", cor: "#abcd12", alunoId: "a",
+  pendente: false, temPlanejamento: false, remarcacoesCount: 0, origens: [],
   inicio: "08:00", fim: "09:30", status: "AGENDADA", recorrenciaId: "r" };
 const grade = proposta(data);
 const painel: Painel = {
@@ -118,8 +119,8 @@ it.each(["AGENDADA", "REALIZADA"] as const)("registra ou corrige aula %s com mú
   if (status === "AGENDADA") await user.click(screen.getByText("Registrar aula"));
   else expect(screen.queryByText("Remarcar")).toBeNull();
   await user.type(await screen.findByLabelText("Resumo"), "Teste");
-  await user.click(screen.getByLabelText("Grammar"));
-  await user.click(screen.getByLabelText("Speaking"));
+  await user.click(screen.getByRole("button", { name: "Grammar" }));
+  await user.click(screen.getByRole("button", { name: "Speaking" }));
   await user.click(screen.getByText(status === "AGENDADA" ? "Concluir aula" : "Salvar correção"));
   expect(fetch.mock.calls[1][0]).toBe("/api/sessoes/r_teste/registro");
   expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({
@@ -146,7 +147,7 @@ it("copia a resposta e oferece seleção manual sem vagas quando a área de tran
 it("mostra plano, reforços e pagina o histórico", async () => {
   const user = userEvent.setup();
   vi.stubGlobal("fetch", vi.fn()
-    .mockResolvedValueOnce(Response.json({ aluno: { nome: "Teste" }, recorrencias: [],
+    .mockResolvedValueOnce(Response.json({ aluno: { nome: "Teste" }, contadores: { realizadas: 2, pendentes: 1, remarcadas: 0 }, recorrencias: [],
       proximaAula: { ...aula, planejamento: { tema: "Conversação" } },
       ultimasDificuldades: [{ data, dificuldades: "Pretérito", categorias: ["Grammar"] }] }))
     .mockResolvedValueOnce(Response.json({ page: 0, size: 1, total: 2, itens: [aula] }))
@@ -157,4 +158,36 @@ it("mostra plano, reforços e pagina o histórico", async () => {
   expect(screen.getByText("Pendente")).toBeTruthy();
   await user.click(screen.getByText("Próxima"));
   expect(await screen.findByText("Cancelada")).toBeTruthy();
+});
+
+it("envia dois dias em uma requisição e converte a data final inclusiva", async () => {
+  const user = userEvent.setup();
+  const enviar = vi.fn().mockResolvedValueOnce(Response.json({ revisao: 2 }));
+  vi.stubGlobal("fetch", enviar);
+  render(<EditorAgenda op={{ ...nova, fixa: true }} painel={painel} fechar={vi.fn()} atualizar={vi.fn()} />);
+  await user.selectOptions(screen.getByLabelText("Aluno"), "a");
+  await user.selectOptions(screen.getByLabelText("Dia da semana"), "3");
+  await user.selectOptions(screen.getByLabelText("Início"), "19:00");
+  await user.click(screen.getByText(/Adicionar dia/));
+  await user.selectOptions(screen.getAllByLabelText("Dia da semana")[1], "5");
+  await user.selectOptions(screen.getAllByLabelText("Início")[1], "20:00");
+  await user.type(screen.getByLabelText(/Último dia/), "2027-12-31");
+  await user.click(screen.getByText("Salvar"));
+  expect(enviar).toHaveBeenCalledOnce();
+  expect(enviar.mock.calls[0][0]).toBe("/api/recorrencias/lote");
+  expect(JSON.parse(enviar.mock.calls[0][1].body)).toEqual({
+    revisao: 1, alunoId: "a", desde: data, ateExclusivo: "2028-01-01",
+    itens: [{ diaSemana: 3, inicio: "19:00", fim: "20:00" }, { diaSemana: 5, inicio: "20:00", fim: "21:00" }],
+  });
+});
+
+it("abre a célula livre com uma hora e identifica estados e remarcações", async () => {
+  const abrir = vi.fn();
+  const sessao = { ...aula, pendente: true, remarcacoesCount: 2 };
+  render(<QuadroSemana abrir={abrir} semana={{ ...painel.semana, dias: [{ data, blocos: [
+    { inicio: "07:00", fim: "07:30", tipo: "LIVRE", sessao: null }, { ...aula, tipo: "AULA", sessao },
+  ] }] }} />);
+  expect(screen.getByRole("button", { name: /Pendente.*↻ 2x/ })).toBeTruthy();
+  await userEvent.click(screen.getByText("Livre"));
+  expect(abrir).toHaveBeenCalledWith({ tipo: "nova", data, fixa: false, horario: { inicio: "07:00", fim: "08:00" } });
 });

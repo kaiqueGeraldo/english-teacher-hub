@@ -27,6 +27,14 @@ public class ErroApi extends RuntimeException {
         this.codigo = codigo;
     }
 
+    public static ErroApi lote(List<String> mensagens, List<ErroApi> falhas) {
+        var primeira = falhas.getFirst();
+        var erro = new ErroApi(primeira.status, primeira.codigo, String.join(" ", mensagens));
+        erro.conflitos = falhas.stream().map(ErroApi::getConflitos).filter(Objects::nonNull)
+                .flatMap(List::stream).toList();
+        return erro;
+    }
+
     public static ErroApi versaoDesatualizada() {
         return new ErroApi(HttpStatus.CONFLICT, "VERSAO_DESATUALIZADA",
                 "Este cadastro mudou. Consulte a versão atual antes de continuar.");

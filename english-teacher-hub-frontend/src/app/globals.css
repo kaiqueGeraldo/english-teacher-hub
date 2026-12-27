@@ -150,3 +150,30 @@ header nav, .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8
 
 dialog.painel-aula { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; border-radius: 18px 0 0 18px }
 .perfil { overflow-wrap: anywhere }
+
+nav a[aria-current] { color: white; background: var(--green) }
+label, fieldset, .editor > *, .perfil section > * { min-width: 0 }
+.calendario { width: auto; max-width: 100% }
+.toast { position: fixed; right: 4vw; bottom: 16px; z-index: 5; box-shadow: 0 4px 20px #17363029; padding: 6px 8px 6px 16px }
+.bloco { min-height: 0; overflow: hidden }
+.AULA { font-size: 11px; line-height: 1.35 }
+.AULA small { font-size: 11px; font-weight: 650; color: #134e45 }
+.AULA.pendente { border-block: 1px dashed #975700 }
+.AULA.pendente small { color: #703e00 }
+.AULA.feita { color: #455856 }
+.AULA.curta { position: relative; padding: 2px 4px }
+.AULA.curta strong { max-width: calc(100% - 34px); font-size: 12px }
+.AULA.curta small { position: absolute; right: 3px; top: 2px }
+.cartao { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: #f6faf9; overflow-wrap: anywhere }
+.chip { padding: 4px 12px; font-size: 13px; border-radius: 99px; font-weight: 600; color: #165e55; background: #dcf5ed }
+button.chip { border: 1px solid var(--line); min-height: 36px; background: white }
+button.chip[aria-pressed=true] { background: var(--green); color: white }
+button.chip[aria-pressed=true]::before { content: "✓" }
+.Grammar, .REMARCADA { background: #efeaff; color: #553d95 }
+.Listening, .Pronunciation { background: #e6f1ff; color: #20558c }
+.Vocabulary, .AGENDADA { background: #fff1d3; color: #854b00 }
+.REALIZADA { background: #dcf5ed; color: #096451 }
+.acao-aula { display: inline-flex; padding-block: 10px; color: var(--green); font-weight: 650 }
+.acao-aula:hover { text-decoration: underline }
+details summary { cursor: pointer }
+.perfil .avatar { width: 52px; height: 52px; font-size: 18px; border-width: 3px }

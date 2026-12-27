@@ -2,9 +2,9 @@
 BEGIN;
 SELECT id FROM agenda WHERE id = 1 FOR UPDATE;
 -- IDs estáveis permitem repetir a carga sem sobrescrever alterações.
-INSERT INTO aluno (id, nome, email, nivel, objetivo, cor, status, versao)
+INSERT INTO aluno (id, nome, whatsapp, email, nivel, objetivo, cor, status, versao)
 SELECT ('00000000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid,
-       nome, 'demo' || n || '@example.invalid', nivel, objetivo, cor, status, 0
+       nome, CASE WHEN n = 13 THEN '+12025550123' END, 'demo' || n || '@example.invalid', nivel, objetivo, cor, status, 0
 FROM (VALUES
     (1, 'Ana Aurora', 'A1', 'Apresentar-se em inglês', '#F3B57B', 'ATIVO'),
     (2, 'Bento Brisa', 'B1', 'Conversar em viagens', '#B79AF0', 'ATIVO'),

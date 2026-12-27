@@ -51,3 +51,22 @@ it("permite revisar 409 sem sobrescrever o formulário ou reenviar automaticamen
   });
   expect(concluir).toHaveBeenCalledOnce();
 });
+
+it("aplica máscara, limita dígitos e envia somente E.164", async () => {
+  const user = userEvent.setup();
+  const enviar = vi.fn().mockResolvedValueOnce(Response.json(aluno));
+  vi.stubGlobal("fetch", enviar);
+  render(<Cadastro acao={{ tipo: "editar", aluno }} concluir={vi.fn()} />);
+  const campo = screen.getByLabelText("WhatsApp") as HTMLInputElement;
+  const pais = screen.getByLabelText("País do WhatsApp") as HTMLSelectElement;
+  expect(pais.value).toBe("BR");
+  await user.type(campo, "189976548971");
+  expect(campo.value).toBe("(18) 99765-4897");
+  await user.selectOptions(pais, "US");
+  await user.type(campo, "202555");
+  await user.click(screen.getByText("Salvar"));
+  expect(enviar).not.toHaveBeenCalled();
+  await user.type(campo, "0123");
+  await user.click(screen.getByText("Salvar"));
+  expect(JSON.parse(enviar.mock.calls[0][1].body).whatsapp).toBe("+12025550123");
+});

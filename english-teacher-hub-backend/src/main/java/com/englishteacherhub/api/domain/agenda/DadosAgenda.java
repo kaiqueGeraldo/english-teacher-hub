@@ -22,6 +22,12 @@ public final class DadosAgenda {
             @Min(1) @Max(7) int diaSemana, @NotNull LocalDate desde, LocalDate ateExclusivo,
             @NotNull @JsonFormat(pattern = "HH:mm") LocalTime inicio,
             @NotNull @JsonFormat(pattern = "HH:mm") LocalTime fim) {}
+    public record HorarioFixo(@Min(1) @Max(7) int diaSemana,
+            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime inicio,
+            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime fim) {}
+    public record Lote(@NotNull @PositiveOrZero Long revisao, @NotNull UUID alunoId,
+            @NotNull LocalDate desde, LocalDate ateExclusivo,
+            @NotEmpty @Size(max = 7) List<@Valid @NotNull HorarioFixo> itens) {}
     public record Alteracao(@NotNull @PositiveOrZero Long revisao, @NotNull LocalDate efetivaEm,
             @Min(1) @Max(7) int diaSemana, @NotNull @JsonFormat(pattern = "HH:mm") LocalTime inicio,
             @NotNull @JsonFormat(pattern = "HH:mm") LocalTime fim) {}
@@ -41,9 +47,12 @@ public final class DadosAgenda {
 
     public record GradeSemanal(UUID id, LocalDate vigenteDesde, @JsonFormat(pattern = "HH:mm") LocalTime inicio, @JsonFormat(pattern = "HH:mm") LocalTime fim,
             List<Trecho> faixas) {}
+    public record Origem(LocalDate data, @JsonFormat(pattern = "HH:mm") LocalTime inicio,
+            @JsonFormat(pattern = "HH:mm") LocalTime fim) {}
     public record Aula(String ref, UUID id, UUID alunoId, String nome, String cor, LocalDate data,
             @JsonFormat(pattern = "HH:mm") LocalTime inicio, @JsonFormat(pattern = "HH:mm") LocalTime fim, Estado status, UUID recorrenciaId, UUID remarcadaDeId, UUID destinoId,
-            Plano planejamento, Relato registro) {}
+            Plano planejamento, Relato registro, boolean temPlanejamento, boolean pendente,
+            int remarcacoesCount, List<Origem> origens) {}
     public record Bloco(@JsonFormat(pattern = "HH:mm") LocalTime inicio, @JsonFormat(pattern = "HH:mm") LocalTime fim, String tipo, Aula sessao) {}
     public record Dia(LocalDate data, List<Bloco> blocos) {}
     public record Semana(long revisao, LocalDate hoje, LocalDate inicio, LocalDate fimExclusivo,
@@ -56,17 +65,18 @@ public final class DadosAgenda {
     public record Remarcacao(long revisao, Aula origem, Aula destino) {}
 
     public enum Categoria { Speaking, Listening, Grammar, Vocabulary, Pronunciation }
-    public record Preparacao(@NotNull @PositiveOrZero Long revisao, @NotBlank String tema,
-            String materiais, String tarefa) {}
-    public record Conclusao(@NotNull @PositiveOrZero Long revisao, @NotBlank String resumo,
-            String avancos, String dificuldades, List<@NotNull Categoria> categorias) {
+    public record Preparacao(@NotNull @PositiveOrZero Long revisao, @NotBlank @Size(max = 150) String tema,
+            @Size(max = 5000) String materiais, @Size(max = 5000) String tarefa) {}
+    public record Conclusao(@NotNull @PositiveOrZero Long revisao, @NotBlank @Size(max = 5000) String resumo,
+            @Size(max = 5000) String avancos, @Size(max = 5000) String dificuldades, List<@NotNull Categoria> categorias) {
         public Conclusao { if (categorias == null) categorias = List.of(); }
     }
     public record Plano(String tema, String materiais, String tarefa) {}
     public record Relato(String resumo, String avancos, String dificuldades, List<Categoria> categorias) {}
     public record Reforco(LocalDate data, String dificuldades, List<Categoria> categorias) {}
     public record Perfil(com.englishteacherhub.api.domain.aluno.Aluno aluno, long revisao, Aula proximaAula,
-            List<Reforco> ultimasDificuldades, List<Recorrencia> recorrencias) {}
+            List<Reforco> ultimasDificuldades, List<Recorrencia> recorrencias, Contadores contadores) {}
+    public record Contadores(long realizadas, long pendentes, long remarcadas) {}
     public record Historico(List<Aula> itens, int page, int size, long total) {}
     public record Vaga(@JsonFormat(pattern = "HH:mm") LocalTime inicio,
             @JsonFormat(pattern = "HH:mm") LocalTime fim) {}

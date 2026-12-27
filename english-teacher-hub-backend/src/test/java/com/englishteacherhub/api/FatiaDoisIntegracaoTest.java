@@ -49,7 +49,7 @@ class FatiaDoisIntegracaoTest {
     long rev() { return grades.listar().revisao(); }
 
     DadosAluno dados(String nome, StatusAluno status, Long versao) {
-        return new DadosAluno(nome, "123", null, Nivel.A1, "Prática", "#abcdef", status, null, null, versao);
+        return new DadosAluno(nome, "+12025550123", null, Nivel.A1, "Prática", "#abcdef", status, null, null, versao);
     }
 
     Disponibilidade grade(LocalDate data, int fim) {
@@ -86,6 +86,23 @@ class FatiaDoisIntegracaoTest {
         long antes = rev();
         assertEquals(codigo, assertThrows(ErroApi.class, operacao::run).getCodigo());
         assertEquals(antes, rev());
+    }
+
+    @Test void loteAtomicoComUmaRevisao() {
+        var antes = rev();
+        var quarta = new HorarioFixo(3, h(19), h(20));
+        var sexta = new HorarioFixo(5, h(20), h(21));
+        var falha = assertThrows(ErroApi.class, () -> regras.lote(new Lote(antes, aluno, segunda, null,
+                List.of(quarta, quarta, new HorarioFixo(5, h(11), h(12))))));
+        assertTrue(falha.getMessage().contains("Item 2"));
+        assertTrue(falha.getMessage().contains("Item 3"));
+        assertEquals(2, falha.getConflitos().size());
+        assertEquals(antes, rev());
+        assertTrue(regras.listar(aluno).itens().isEmpty());
+        var lote = regras.lote(new Lote(antes, aluno, segunda, null, List.of(quarta, sexta)));
+        assertEquals(antes + 1, rev());
+        assertEquals(2, lote.itens().stream().map(Recorrencia::getId).distinct().count());
+        recusar("VERSAO_DESATUALIZADA", () -> regras.lote(new Lote(antes, aluno, segunda, null, List.of(quarta))));
     }
 
     @Test void adjacenciaColisoesEExclusaoFisica() {
@@ -157,6 +174,11 @@ class FatiaDoisIntegracaoTest {
         assertEquals(2, aulas(outroDia).size());
         assertEquals(destino.id(), sessoes.consultar(ref).sessao().destinoId());
         var nova = sessoes.remarcar(destino.ref(), new Destino(rev(), outroDia, h(9).plusMinutes(30), h(11), false));
+        assertEquals(2, nova.destino().remarcacoesCount());
+        assertEquals(outroDia, nova.destino().origens().getFirst().data());
+        assertEquals(nova.destino().origens(), sessoes.consultar(nova.destino().ref()).sessao().origens());
+        assertEquals(nova.destino().origens(), aulas(outroDia).stream()
+                .filter(a -> a.ref().equals(nova.destino().ref())).findFirst().orElseThrow().origens());
         sessoes.cancelar(nova.destino().ref(), new Revisao(rev()));
         assertEquals(Estado.REMARCADA, sessoes.consultar(ref).sessao().status());
         assertEquals(Estado.REMARCADA, sessoes.consultar(destino.ref()).sessao().status());
@@ -294,7 +316,10 @@ class FatiaDoisIntegracaoTest {
             assertEquals(2, pagina.total());
             assertEquals(destino.id(), pagina.itens().getFirst().destinoId());
             assertEquals(Estado.CANCELADA, pagina.itens().getLast().status());
-            assertEquals(destino.id(), perfis.perfil(aluno).proximaAula().id());
+            var perfil = perfis.perfil(aluno);
+            assertEquals(destino.id(), perfil.proximaAula().id());
+            assertEquals(new Contadores(0, 0, 1), perfil.contadores());
+            assertEquals(1, perfil.proximaAula().remarcacoesCount());
         }
 
         @Test void livresDaMesmaGradeSemNomes() {

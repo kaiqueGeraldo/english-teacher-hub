@@ -1,4 +1,4 @@
-import { brasileira, dias, horas, indice } from "@/lib/datas";
+import { brasileira, dias, horas, indice, umaHora } from "@/lib/datas";
 import type { Operacao, Semana } from "@/types/agenda";
 
 const estados = { BLOQUEADO: "Bloqueado", LIVRE: "Livre", INTERVALO: "Intervalo" };
@@ -8,7 +8,7 @@ export function QuadroSemana({ semana, abrir }: { semana: Semana; abrir: (op: Op
   const inicio = indice(semana.grade.inicio);
   const linhas = horas.slice(inicio, indice(semana.grade.fim));
   return <div className="rolagem" tabIndex={0} aria-label="Grade semanal" role="region">
-    <div className="semana" style={{ gridTemplateRows: `56px repeat(${linhas.length}, 48px)` }}>
+    <div className="semana" style={{ gridTemplateRows: `56px repeat(${linhas.length}, 42px)` }}>
       <div className="cab hora">Hora</div>
       {semana.dias.map(({ data }, i) =>
         <div key={data} className="cab" aria-current={data === semana.hoje ? "date" : undefined}
@@ -19,13 +19,21 @@ export function QuadroSemana({ semana, abrir }: { semana: Semana; abrir: (op: Op
       {semana.dias.map(({ data, blocos }, i) => blocos.map(({ inicio: de, fim, tipo, sessao }) => {
         const faixa = de + " – " + fim;
         const nome = sessao ? sessao.nome : estados[tipo];
-        return <button key={data + de} className={"bloco " + tipo}
-          title={nome + " · " + faixa} aria-label={nome + ", " + brasileira(data) + ", " + faixa}
+        const feita = sessao?.status === "REALIZADA";
+        const curta = indice(fim) - indice(de) === 1;
+        const status = feita ? "✓ Concluída" : sessao?.pendente ? "Pendente" : sessao?.temPlanejamento ? "Planejada" : "";
+        const mudou = sessao?.remarcacoesCount;
+        const selo = mudou ? "↻ " + (mudou > 1 ? mudou + "x" : "Remarcada") : "";
+        const info = [nome, brasileira(data), faixa, status, selo].filter(Boolean).join(", ");
+        return <button key={data + de} className={["bloco", tipo, curta && "curta", feita && "feita", sessao?.pendente && "pendente"].filter(Boolean).join(" ")}
+          title={info} aria-label={info}
           style={{ gridColumn: i + 2, gridRow: `${indice(de) - inicio + 2} / span ${indice(fim) - indice(de)}`,
-            ...(sessao && { borderLeftColor: sessao.cor, backgroundColor: sessao.cor + "33" }) }}
+            ...(sessao && { borderLeftColor: sessao.cor, backgroundColor: sessao.cor + (feita ? "14" : "33") }) }}
           onClick={() => abrir(sessao ? { tipo: "aula", aula: sessao }
-            : { tipo: "nova", data, horario: { inicio: de, fim }, fixa: false })}>
-          {sessao ? <><strong>{nome}</strong><span>{faixa}</span></> : nome}
+            : { tipo: "nova", data, horario: umaHora(de), fixa: false })}>
+          {sessao ? <><strong>{nome}</strong><span>{faixa}</span>
+            <small>{curta && status ? (feita ? "✓" : sessao.pendente ? "!" : "✎") : status}
+              {mudou ? (curta ? " ↻" + mudou : "  " + selo) : ""}</small></> : nome}
         </button>;
       }))}
     </div>

@@ -23,9 +23,10 @@ public class AgendaRepository {
         return em.createQuery("from Grade order by vigenteDesde", Grade.class).getResultList();
     }
 
-    public List<Faixa> faixas(UUID id) {
-        return em.createQuery("from Faixa where gradeId = :id order by diaSemana, inicio", Faixa.class)
-                .setParameter("id", id).getResultList();
+    public List<Faixa> faixas(List<UUID> ids) {
+        if (ids.isEmpty()) return List.of();
+        return em.createQuery("from Faixa where gradeId in :ids order by gradeId, diaSemana, inicio", Faixa.class)
+                .setParameter("ids", ids).getResultList();
     }
 
     public void limparFaixas(UUID id) {
@@ -106,5 +107,12 @@ public class AgendaRepository {
             em.createQuery("from Planejamento where sessaoId in :ids", Planejamento.class)
                     .setParameter("ids", ids).getResultList().forEach(p -> mapa.put(p.getSessaoId(), p));
         return mapa;
+    }
+
+    public Set<UUID> planejadas(List<Sessao> aulas) {
+        var ids = aulas.stream().map(Sessao::getId).toList();
+        if (ids.isEmpty()) return Set.of();
+        return new HashSet<>(em.createQuery("select sessaoId from Planejamento where sessaoId in :ids", UUID.class)
+                .setParameter("ids", ids).getResultList());
     }
 }

@@ -1,6 +1,6 @@
 # Plano de execução
 
-Fatias 1 e 2 validadas localmente. Fatia 3 autorizada. Aguardar aceite antes do polimento.
+Fatias 1 a 3 validadas localmente. Polimento autorizado. Aguardar aceite antes da auditoria profunda.
 
 JWT de 24 horas. Apenas avulsas e remarcações pontuais podem ocupar INTERVALO ou BLOQUEADO com confirmação explícita e `permitirForaDaGrade: true`. Recorrências exigem LIVRE. Nunca permitir sobreposição. Remarcação para hoje ou dia posterior, inclusive em horário já passado hoje, com destino diferente da origem.
 
@@ -55,6 +55,13 @@ O fluxo de CI em Linux inclui as etapas integradas. A execução do CI remoto n�
 - Na V3, Planejamento e Registro usam sessao_id UUID como PK e FK obrigatória para sessao. Os campos TEXT obrigatórios são tema e resumo. materiais, tarefa, avancos e dificuldades aceitam null. O conjunto de categorias usa registro_categoria com sessao_id UUID FK para registro e categoria VARCHAR(13), ambos obrigatórios, PK composta e CHECK dos cinco valores. As FKs escalares são impostas pelas migrations.
 - Node 24. Passaram npm run lint, npm run typecheck, npm test (21 testes), npm run build e git diff --check. CI atualizado para três migrations e a massa opt-in. O script de demonstração só insere a agenda com os exemplos se ainda não existir grade.
 - Por solicitação do responsável, sem Docker ou Testcontainers nesta sessão. Pendentes aplicação da V3, Hibernate validate, consultas e transações em PostgreSQL 17, carga de demonstração, inicialização e Playwright integrado em desktop e celular. O cenário novo cobre correção, navegação e consulta do perfil. O tempo de leitura ainda precisa de validação humana.
+
+## Polimento das fatias 1 a 3
+
+- JDK 21 na sessão e Maven offline com seleção explícita de DadosAlunoTest, JwtServiceTest, FatiaUmMvcTest, CalendarioTest e AcompanhamentoTest. Compilação aprovada e 16 testes unitários e MVC passaram.
+- Node 24. Passaram npm run lint, npm run typecheck, npm test (24 testes) e npm run build. Os novos casos de componente cobrem máscara, limite e envio do WhatsApp, lote de dias com horários distintos, conversão do último dia inclusivo, abertura de bloco livre e indicadores de aula.
+- V1 a V3 preservadas. Sem alteração de entidades ou de esquema. O limite E.164 cabe em varchar(30). Os limites de planejamento e registro são aplicados sobre colunas TEXT. Contatos antigos não foram reescritos.
+- Por solicitação do responsável, Docker e Testcontainers ficaram fora desta rodada. Os cenários de integração de lote, cadeia de remarcações e contadores foram compilados. Restam a verificação com PostgreSQL real, Hibernate validate, inicialização e Playwright integrado. Auditoria profunda aguarda aceite.
 
 ## Verificação de entrega
 

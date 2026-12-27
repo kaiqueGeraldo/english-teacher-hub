@@ -19,6 +19,7 @@ public class SessaoService {
     private final AgendaRepository banco;
     private final ControleAgenda controle;
     private final GradeService grades;
+    private final HistoricoRepository historicos;
 
     static Sessao projetar(Recorrencia regra, LocalDate data) {
         return new Sessao(null, regra.getAlunoId(), data, regra.getInicio(), regra.getFim(),
@@ -49,6 +50,9 @@ public class SessaoService {
         regras.stream().filter(r -> primeira(r, inicio, fim) != null).forEach(r -> ids.add(r.getAlunoId()));
         sessoes.forEach(s -> ids.add(s.getAlunoId()));
         var alunos = banco.alunos(ids);
+        var origens = historicos.origens(sessoes);
+        var planejadas = banco.planejadas(sessoes);
+        var instante = agora();
         var dias = new ArrayList<Dia>();
         for (var data = inicio; data.isBefore(fim); data = data.plusDays(1)) {
             var blocos = new ArrayList<Bloco>();
@@ -60,25 +64,30 @@ public class SessaoService {
                 var aula = aulas.get(hora);
                 var limite = aula == null ? hora.plusMinutes(30) : aula.getFim();
                 blocos.add(aula == null ? new Bloco(hora, limite, tipo(grade, data, hora).name(), null)
-                        : new Bloco(hora, limite, "AULA", montar(aula, alunos.get(aula.getAlunoId()), null, null, null)));
+                        : new Bloco(hora, limite, "AULA", montar(aula, alunos.get(aula.getAlunoId()), null,
+                                null, null, aula.getId() != null && planejadas.contains(aula.getId()), origens, instante)));
                 hora = limite;
             }
         }
-        return new Semana(revisao, hoje(), inicio, fim, grade, dias);
+        return new Semana(revisao, instante.toLocalDate(), inicio, fim, grade, dias);
     }
 
     private Aula resumo(Sessao aula, UUID destino) {
         var id = aula.getId();
         return montar(aula, controle.buscar(Aluno.class, aula.getAlunoId()), destino,
                 id == null ? null : banco.obter(Planejamento.class, id),
-                id == null ? null : banco.obter(Registro.class, id));
+                id == null ? null : banco.obter(Registro.class, id), false, historicos.origens(List.of(aula)), agora());
     }
 
-    static Aula montar(Sessao aula, Aluno aluno, UUID destino, Planejamento plano, Registro registro) {
+    static Aula montar(Sessao aula, Aluno aluno, UUID destino, Planejamento plano, Registro registro,
+            boolean planejada, Map<UUID, List<Origem>> mapa, LocalDateTime instante) {
+        var origens = mapa.getOrDefault(aula.getRemarcadaDeId(), List.of());
+        boolean pendente = aula.getStatus() == Estado.AGENDADA && !aula.getData().atTime(aula.getInicio()).isAfter(instante);
         return new Aula(aula.ref(), aula.getId(), aluno.getId(), aluno.getNome(), aluno.getCor(),
                 aula.getData(), aula.getInicio(), aula.getFim(), aula.getStatus(),
                 aula.getRecorrenciaId(), aula.getRemarcadaDeId(), destino,
-                plano == null ? null : plano.dados(), registro == null ? null : registro.dados());
+                plano == null ? null : plano.dados(), registro == null ? null : registro.dados(),
+                planejada || plano != null, pendente, origens.size(), origens);
     }
 
     private Sessao resolver(String ref) {

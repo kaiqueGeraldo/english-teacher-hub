@@ -1,4 +1,7 @@
-import { categorias, type Detalhe, type Plano } from "@/types/agenda";
+import { useState } from "react";
+import { CampoTexto } from "./CampoTexto";
+import { brasileira } from "@/lib/datas";
+import { categorias, type Aula, type Detalhe, type Plano } from "@/types/agenda";
 
 export function Materiais({ texto }: { texto: string }) {
   return <span className="whitespace-pre-wrap">{texto.split(/(\s+)/).map((parte, i) =>
@@ -16,27 +19,37 @@ export function VerPlano({ plano }: { plano: Plano | null }) {
   </div>;
 }
 
+export function Origens({ aula }: { aula: Aula }) {
+  if (!aula.remarcacoesCount) return null;
+  return <details className="muted">
+    <summary>↻ {aula.remarcacoesCount}× · Remarcada de {brasileira(aula.origens[0].data)} às {aula.origens[0].inicio}</summary>
+    <ol>{aula.origens.map((o, i) => <li key={i}>{brasileira(o.data)} · {o.inicio} – {o.fim}</li>)}</ol>
+  </details>;
+}
+
 export function Acompanhamento({ aula, modo }: { aula: Detalhe; modo: string }) {
   const { planejamento: plano, registro } = aula;
+  const [ativas, definir] = useState(registro?.categorias ?? []);
   return <>
     {aula.status === "AGENDADA" && <fieldset hidden={modo !== "planejar"} disabled={modo !== "planejar"}>
       <div className="editor">
-        <label>Tema<input name="tema" required defaultValue={plano?.tema} /></label>
-        <label>Materiais<textarea name="materiais" defaultValue={plano?.materiais ?? ""} /></label>
+        <CampoTexto titulo="Tema" nome="tema" valor={plano?.tema} />
+        <CampoTexto titulo="Materiais" nome="materiais" valor={plano?.materiais} />
         {plano?.materiais && <Materiais texto={plano.materiais} />}
-        <label>Tarefa<textarea name="tarefa" defaultValue={plano?.tarefa ?? ""} /></label>
+        <CampoTexto titulo="Tarefa" nome="tarefa" valor={plano?.tarefa} />
       </div>
     </fieldset>}
     <fieldset hidden={modo !== "registrar"} disabled={modo !== "registrar"}>
       <div className="editor">
-        <VerPlano plano={plano} />
-        <label>Resumo<textarea name="resumo" required defaultValue={registro?.resumo} /></label>
-        <label>Avanços<textarea name="avancos" defaultValue={registro?.avancos ?? ""} /></label>
-        <label>Dificuldades<textarea name="dificuldades" defaultValue={registro?.dificuldades ?? ""} /></label>
+        <section className="cartao"><h3 className="sobretitulo">Planejamento</h3><VerPlano plano={plano} /></section>
+        <CampoTexto titulo="Resumo" nome="resumo" valor={registro?.resumo} />
+        <CampoTexto titulo="Avanços" nome="avancos" valor={registro?.avancos} />
+        <CampoTexto titulo="Dificuldades" nome="dificuldades" valor={registro?.dificuldades} />
         <fieldset><legend>Categorias de dificuldade</legend>
-          <div className="acoes">{categorias.map(c => <label key={c} className="flex items-center gap-1">
-            <input type="checkbox" name="categorias" value={c} defaultChecked={registro?.categorias.includes(c)} />{c}
-          </label>)}</div>
+          <div className="acoes mt-2">{categorias.map(c => <button key={c} type="button"
+            className="chip" aria-pressed={ativas.includes(c)}
+            onClick={() => definir(ativas.includes(c) ? ativas.filter(v => v !== c) : [...ativas, c])}>{c}</button>)}</div>
+          {ativas.map(c => <input key={c} type="hidden" name="categorias" value={c} />)}
         </fieldset>
       </div>
     </fieldset>

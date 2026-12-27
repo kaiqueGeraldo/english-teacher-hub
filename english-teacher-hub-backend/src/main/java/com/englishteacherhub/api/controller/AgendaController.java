@@ -37,6 +37,10 @@ public class AgendaController {
         return regras.listar(alunoId);
     }
 
+    @PostMapping("/recorrencias/lote")
+    @ResponseStatus(CREATED)
+    public Lista<Recorrencia> lote(@Valid @RequestBody Lote dados) { return regras.lote(dados); }
+
     @PostMapping("/recorrencias")
     @ResponseStatus(CREATED)
     public RegraSalva criar(@Valid @RequestBody Fixo dados) { return regras.criar(dados); }

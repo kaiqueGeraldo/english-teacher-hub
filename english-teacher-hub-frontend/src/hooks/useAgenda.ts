@@ -4,7 +4,7 @@ import { mensagem } from "@/services/api";
 import { domingo, hojeSP } from "@/lib/datas";
 import type { Painel } from "@/types/agenda";
 
-export function useAgenda() {
+export function useAgenda(dataInicial?: string) {
   const [painel, setPainel] = useState<Painel>();
   const [erro, setErro] = useState("");
   const [lendo, setLendo] = useState(false);
@@ -31,8 +31,8 @@ export function useAgenda() {
   }
 
   useEffect(() => {
-    void Promise.resolve().then(() => atualizar(domingo(hojeSP())));
+    void Promise.resolve().then(() => atualizar(domingo(dataInicial ?? hojeSP())));
     return () => atual.current?.abort();
-  }, []);
+  }, [dataInicial]);
   return { painel, erro, lendo, atualizar };
 }

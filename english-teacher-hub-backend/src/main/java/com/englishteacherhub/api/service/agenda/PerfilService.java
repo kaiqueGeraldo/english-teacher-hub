@@ -32,8 +32,8 @@ public class PerfilService {
             var relato = registros.get(s.getId()).dados();
             return new Reforco(s.getData(), relato.dificuldades(), relato.categorias());
         }).toList();
-        return new Perfil(aluno, banco.revisao(), aula == null ? null : montar(aula, aluno, null, plano, null),
-                reforcos, regras);
+        return new Perfil(aluno, banco.revisao(), aula == null ? null : montar(aula, aluno, null, plano, null,
+                false, historicos.origens(List.of(aula)), agora), reforcos, regras, historicos.contadores(id, agora));
     }
 
     static Sessao proxima(LocalDateTime agora, List<Recorrencia> regras, List<Sessao> futuras) {
@@ -59,12 +59,14 @@ public class PerfilService {
 
     public Historico historico(UUID id, int page, int size) {
         var aluno = controle.buscar(Aluno.class, id);
-        var resultado = historicos.listar(id, agora(), page, size);
+        var instante = agora();
+        var resultado = historicos.listar(id, instante, page, size);
+        var origens = historicos.origens(resultado.itens().stream().map(HistoricoRepository.Linha::aula).toList());
         var ids = resultado.itens().stream().map(l -> l.aula().getId()).filter(Objects::nonNull).toList();
         var planos = banco.planos(ids);
         var registros = banco.registros(ids);
         var itens = resultado.itens().stream().map(l -> montar(l.aula(), aluno, l.destino(),
-                planos.get(l.aula().getId()), registros.get(l.aula().getId()))).toList();
+                planos.get(l.aula().getId()), registros.get(l.aula().getId()), false, origens, instante)).toList();
         return new Historico(itens, page, size, resultado.total());
     }
 }
