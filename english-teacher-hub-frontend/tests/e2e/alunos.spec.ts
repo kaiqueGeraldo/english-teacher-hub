@@ -21,6 +21,8 @@ async function entrar(page: Page) {
   const resposta = await login;
   expect(resposta.status()).toBe(200);
   expect(Object.keys(await resposta.json()).sort()).toEqual(["email", "id"]);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("heading", { name: "Pendências e preparação" })).toBeVisible();
   await page.getByRole("link", { name: "Alunos" }).click();
   await expect(page.getByRole("heading", { name: "Alunos", exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/alunos$/);

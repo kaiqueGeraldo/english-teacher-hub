@@ -1,5 +1,6 @@
 "use client";
 
+import { useToast } from "@/components/Toast";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { useState } from "react";
@@ -16,7 +17,7 @@ function iniciais(nome: string) {
 export function Alunos() {
   const { dados, erro, filtros, buscar } = useAlunos();
   const [acao, abrir] = useState<Acao>();
-  const [aviso, anunciar] = useState("");
+  const { toast, anunciar } = useToast();
   const filtrado = Boolean(filtros.nome || filtros.status);
   function concluir(texto?: string) {
     abrir(undefined);
@@ -29,7 +30,7 @@ export function Alunos() {
       <h1>Alunos</h1>
       <button className="primario" onClick={() => abrir({ tipo: "novo" })}><Plus /> Novo aluno</button>
     </div>
-    {aviso && <p role="status" className="sucesso">{aviso}</p>}
+    {toast}
     <section className="lista" aria-label="Lista de alunos">
       <div className="flex flex-wrap gap-3 p-5">
         <label className="busca">

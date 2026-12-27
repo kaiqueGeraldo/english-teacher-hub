@@ -26,14 +26,45 @@ public class ControleAgenda {
 
     public Agenda travar() { return banco.travar(); }
 
+    public record Impacto(long revisao, int recorrencias, int aulasFuturas, int comPlanejamento) {}
+
+    private record Vinculos(List<Recorrencia> regras, List<Sessao> aulas) {
+        boolean existem() { return !regras.isEmpty() || !aulas.isEmpty(); }
+    }
+
+    List<Recorrencia> regrasFuturas(UUID id, LocalDateTime instante) {
+        return banco.regras(id).stream().filter(r -> primeira(r, corte(r, instante), null) != null).toList();
+    }
+
+    private Vinculos vinculos(UUID id, LocalDateTime instante) {
+        var regras = regrasFuturas(id, instante);
+        var aulas = banco.futuras(id, instante).stream().filter(s -> s.getStatus() == Estado.AGENDADA).toList();
+        return new Vinculos(regras, aulas);
+    }
+
+    static LocalDate corte(Recorrencia regra, LocalDateTime instante) {
+        var hoje = instante.toLocalDate();
+        if (regra.getDesde().isAfter(hoje)) return regra.getDesde();
+        return regra.ocorre(hoje) && !regra.getInicio().isAfter(instante.toLocalTime()) ? hoje.plusDays(1) : hoje;
+    }
+
+    public Impacto impacto(UUID id) {
+        var vinculos = vinculos(id, agora());
+        return new Impacto(banco.revisao(), vinculos.regras().size(), vinculos.aulas().size(),
+                banco.planejadas(vinculos.aulas()).size());
+    }
+
     public void validarAluno(Agenda agenda, Aluno aluno, DadosAluno dados) {
         if (dados.status() != StatusAluno.ATIVO && aluno.getStatus() != dados.status()) {
-            var agora = agora();
-            var hoje = agora.toLocalDate();
-            if (banco.temSessoes(aluno.getId(), agora) || banco.regras(aluno.getId()).stream()
-                    .anyMatch(r -> primeira(r, r.getInicio().isBefore(agora.toLocalTime())
-                            ? hoje.plusDays(1) : hoje, null) != null))
-                throw new ErroApi(CONFLICT, "ALUNO_VINCULADO", "Resolva as aulas e os horários fixos pendentes antes de mudar o status.");
+            boolean confirmado = Boolean.TRUE.equals(dados.encerrarVinculosFuturos());
+            if (confirmado && !Objects.equals(dados.revisao(), agenda.getRevisao()))
+                throw ErroApi.versaoDesatualizada();
+            var instante = agora();
+            var vinculos = vinculos(aluno.getId(), instante);
+            if (vinculos.existem() && !confirmado)
+                throw new ErroApi(CONFLICT, "ALUNO_VINCULADO", "Confira os vínculos futuros antes de mudar o status.");
+            vinculos.regras().forEach(r -> r.encerrar(corte(r, instante)));
+            vinculos.aulas().forEach(Sessao::cancelar);
         }
         if (aluno.getStatus() != dados.status() || !aluno.getNome().equals(dados.nome())
                 || !aluno.getCor().equals(dados.cor())) agenda.avancar();

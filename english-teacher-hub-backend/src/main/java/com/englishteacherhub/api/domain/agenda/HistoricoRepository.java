@@ -16,22 +16,44 @@ public class HistoricoRepository {
     public record Pagina(List<Linha> itens, long total) {}
 
     // Uma série semanal por vigência. Qualquer raiz materializada suprime a projeção.
-    private static final String BASE = """
+    private static final String PROJECAO = """
             with aulas as (
-                select id, data, inicio, fim, status, recorrencia_id, remarcada_de_id
-                from sessao where aluno_id = :aluno
+                select aluno_id, id, data, inicio, fim, status, recorrencia_id, remarcada_de_id
+                from sessao where %s
                 union all
-                select null, r.desde + n, r.inicio, r.fim, 'AGENDADA', r.id, null
+                select r.aluno_id, null, r.desde + n, r.inicio, r.fim, 'AGENDADA', r.id, null
                 from recorrencia r
                 cross join lateral generate_series(
-                    (r.dia_semana - cast(extract(isodow from r.desde) as integer) + 7) % 7,
+                    (r.dia_semana - cast(extract(isodow from r.desde) as integer) + 7) %% 7,
                     least(cast(:dia as date), r.ate_exclusivo - 1) - r.desde, 7) serie(n)
-                where r.aluno_id = :aluno and not exists (
+                where %s and not exists (
                     select 1 from sessao s where s.recorrencia_id = r.id and s.data = r.desde + n)
             ), passadas as (
                 select * from aulas where data < :dia or (data = :dia and inicio <= :hora)
             )
             """;
+
+    private static final String BASE = PROJECAO.formatted("aluno_id = :aluno", "r.aluno_id = :aluno");
+
+    public record Pendencias(List<Sessao> itens, long total) {}
+
+    public Pendencias pendencias(LocalDateTime agora) {
+        return jdbc.query(PROJECAO.formatted("status = 'AGENDADA'", "r.desde <= :dia") + """
+                select *, count(*) over () as total from passadas
+                order by data desc, inicio desc limit 10
+                """, Map.of("dia", agora.toLocalDate(), "hora", agora.toLocalTime()), rs -> {
+            var itens = new ArrayList<Sessao>();
+            long total = 0;
+            while (rs.next()) {
+                total = rs.getLong("total");
+                itens.add(new Sessao(rs.getObject("id", UUID.class), rs.getObject("aluno_id", UUID.class),
+                        rs.getObject("data", LocalDate.class), rs.getObject("inicio", LocalTime.class),
+                        rs.getObject("fim", LocalTime.class), Estado.AGENDADA,
+                        rs.getObject("recorrencia_id", UUID.class), rs.getObject("remarcada_de_id", UUID.class)));
+            }
+            return new Pendencias(itens, total);
+        });
+    }
 
     public Pagina listar(UUID aluno, LocalDateTime agora, int page, int size) {
         var args = Map.of("aluno", aluno, "dia", agora.toLocalDate(), "hora", agora.toLocalTime(),

@@ -12,7 +12,9 @@ public record DadosAluno(
         @NotNull(message = "Campo obrigatório.") StatusAluno status,
         @Size(max = 5000, message = "Use no máximo {max} caracteres.") String observacoes,
         @Size(max = 5000, message = "Use no máximo {max} caracteres.") String observacoesCombinado,
-        @PositiveOrZero(message = "A versão não pode ser negativa.") Long versao
+        @PositiveOrZero(message = "A versão não pode ser negativa.") Long versao,
+        Boolean encerrarVinculosFuturos,
+        @PositiveOrZero Long revisao
 ) {
     public DadosAluno {
         nome = limpar(nome);

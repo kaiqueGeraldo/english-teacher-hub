@@ -20,6 +20,10 @@ public class RecorrenciaService {
     private final ControleAgenda controle;
     private final GradeService grades;
 
+    public Lista<Recorrencia> futuras(UUID alunoId) {
+        return new Lista<>(banco.revisao(), controle.regrasFuturas(alunoId, agora()));
+    }
+
     public Lista<Recorrencia> listar(UUID alunoId) {
         return new Lista<>(banco.revisao(), banco.regras(alunoId));
     }

@@ -63,6 +63,15 @@ O fluxo de CI em Linux inclui as etapas integradas. A execução do CI remoto n�
 - V1 a V3 preservadas. Sem alteração de entidades ou de esquema. O limite E.164 cabe em varchar(30). Os limites de planejamento e registro são aplicados sobre colunas TEXT. Contatos antigos não foram reescritos.
 - Por solicitação do responsável, Docker e Testcontainers ficaram fora desta rodada. Os cenários de integração de lote, cadeia de remarcações e contadores foram compilados. Restam a verificação com PostgreSQL real, Hibernate validate, inicialização e Playwright integrado. Auditoria profunda aguarda aceite.
 
+## Dashboard operacional, pausa assistida e refinamentos
+
+- Início em /dashboard com resumo semanal, dez pendências mais recentes e preparação para os próximos sete dias. As consultas em lote evitam N+1. A contagem exata de pendências percorre as ocorrências históricas, mesmo com o limite de dez itens na resposta.
+- Prévia e confirmação de pausa ou inativação com revisão, trava da agenda e preservação de planos. A V4 permite uma vigência vazia para encerrar versões futuras sem apagar referências. V1 a V3 intactas. CI ajustado para quatro migrations.
+- Agenda com busca de horários fixos por aluno, blocos uniformes no lote, contatos e vigências estruturados no perfil, bandeiras SVG locais e toast compartilhado.
+- JDK 21 isolado, Maven offline com package e seleção explícita de DadosAlunoTest, JwtServiceTest, FatiaUmMvcTest, CalendarioTest, AcompanhamentoTest e OperacionalTest. JAR gerado e 20 testes unitários e MVC aprovados. Cenários de integração de pausa e rollback compilados.
+- Node 24. Passaram npm run lint, npm run typecheck, npm test (28 testes), npm run build e git diff --check.
+- Por solicitação do responsável, sem Docker e Testcontainers nesta sessão. Pendentes aplicação da V4, consultas e transações em PostgreSQL real, inicialização e Playwright integrado. Auditoria profunda reservada para a próxima etapa.
+
 ## Verificação de entrega
 
 Por fatia, executar Maven verify com JDK 21 e Testcontainers PostgreSQL, instalação npm pelo lockfile com Node 24, lint, typecheck, testes unitários e de componentes, build e Playwright integrado com banco descartável. Conferir desktop, celular, teclado e datas em navegador com fuso diferente de São Paulo. Validar Compose e inicialização sem dados de demonstração por padrão. Registrar falhas e limitações no relatório da entrega.

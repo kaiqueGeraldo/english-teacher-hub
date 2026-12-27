@@ -39,6 +39,25 @@ class FatiaUmMvcTest {
     @MockitoBean RecorrenciaService regras;
     @MockitoBean SessaoService sessoes;
     @MockitoBean PerfilService perfis;
+    @MockitoBean DashboardService dashboard;
+
+    @Test void inicioEPreviaExigemAutenticacao() throws Exception {
+        var id = UUID.randomUUID();
+        var rota = "/alunos/" + id + "/impacto-inativacao";
+        var bearer = "Bearer " + jwt.emitir();
+        mvc.perform(get("/dashboard")).andExpect(status().isUnauthorized());
+        mvc.perform(get(rota)).andExpect(status().isUnauthorized());
+        var vazio = java.util.List.<Aula>of();
+        when(dashboard.consultar()).thenReturn(new DashboardService.Dashboard(java.time.LocalDate.now(), 7,
+                new DashboardService.Resumo(0, 0, 0, 0, 0, 2), vazio, vazio, vazio));
+        mvc.perform(get("/dashboard").header("Authorization", bearer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.resumoSemana.alunosAtivos").value(2)).andExpect(jsonPath("$.aulasHoje").isArray());
+        when(alunos.findById(id)).thenReturn(Optional.of(mock(Aluno.class)));
+        when(controle.impacto(id)).thenReturn(new ControleAgenda.Impacto(7, 2, 3, 1));
+        mvc.perform(get(rota).header("Authorization", bearer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.revisao").value(7)).andExpect(jsonPath("$.recorrencias").value(2))
+                .andExpect(jsonPath("$.aulasFuturas").value(3)).andExpect(jsonPath("$.comPlanejamento").value(1));
+    }
 
     @Test void validaAcompanhamento() throws Exception {
         String bearer = "Bearer " + jwt.emitir();

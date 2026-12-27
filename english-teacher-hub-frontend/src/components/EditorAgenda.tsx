@@ -66,8 +66,14 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
   const acompanhamento = modo === "planejar" || modo === "registrar";
   const agendada = (detalhe ?? aula)?.status === "AGENDADA";
   const pontual = modo === "remarcar" || modo === "avulsa";
-  const fixo = modo === "fixa" || modo === "alterar";
   const primeiro = { ...horario, diaSemana: dia };
+  const horarios = [primeiro, ...extras];
+  function atualizarHorarios([base, ...outros]: HorarioFixo[]) {
+    limpar();
+    setDia(base.diaSemana);
+    setHorario({ inicio: base.inicio, fim: base.fim });
+    setExtras(outros);
+  }
   const antigo = erro?.codigo === "VERSAO_DESATUALIZADA";
   const excecao = pontual && erro?.status === 409 && erro.codigo === "INDISPONIVEL"
     && !erro.conflitos?.some(c => c.motivo === "FORA_DOS_LIMITES");
@@ -94,7 +100,7 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
       }
       case "avulsa": return { rota: "sessoes", dados: { ...destino, alunoId } };
       case "fixa": return { rota: "recorrencias/lote", dados: {
-        alunoId, itens: [primeiro, ...extras], desde: data, ateExclusivo: ate ? deslocar(ate, 1) : null,
+        alunoId, itens: horarios, desde: data, ateExclusivo: ate ? deslocar(ate, 1) : null,
       } };
       case "cancelar": return { rota: `sessoes/${aula!.ref}/cancelamento`, dados: {} };
       case "remarcar": return { rota: `sessoes/${aula!.ref}/remarcacao`, dados: destino };
@@ -182,20 +188,24 @@ export function EditorAgenda({ op, painel, fechar, atualizar }: Props) {
           <input type="date" min={data} value={ate} onChange={e => setAte(e.target.value)} /></label>}
         {(modo === "alterar" || modo === "encerrar") && <label>A partir de
           <input type="date" min={minimo} value={corte} required onChange={e => setCorte(e.target.value)} /></label>}
-        {fixo && <label>Dia da semana<select value={dia} onChange={e => setDia(Number(e.target.value))}>
+        {modo === "alterar" && <label>Dia da semana<select value={dia} onChange={e => setDia(Number(e.target.value))}>
           {dias.map((d, i) => <option key={d} value={i || 7}>{d}</option>)}
         </select></label>}
-        {(pontual || fixo) && <Horas aula valor={horario} mudar={h => { limpar(); setHorario(h); }} />}
+        {(pontual || modo === "alterar") && <Horas aula valor={horario} mudar={h => { limpar(); setHorario(h); }} />}
         {modo === "fixa" && <>
-          {extras.map((item, i) => <fieldset className="editor cartao" key={i}>
-            <legend>Horário {i + 2}</legend>
-            <label>Dia da semana<select value={item.diaSemana} onChange={e =>
-              setExtras(extras.map((v, j) => j === i ? { ...v, diaSemana: Number(e.target.value) } : v))}>
-              {dias.map((d, n) => <option key={d} value={n || 7}>{d}</option>)}
-            </select></label>
-            <Horas aula valor={item} mudar={h => setExtras(extras.map((v, j) => j === i ? { ...v, ...h } : v))} />
-            <button type="button" className="neutro" onClick={() => setExtras(extras.filter((_, j) => j !== i))}>
-              Remover horário {i + 2}</button>
+          {horarios.map((item, i) => <fieldset className="cartao" key={i}>
+            <legend className="px-1 text-sm font-semibold">Horário {i + 1}</legend>
+            <div className="grid gap-2 sm:grid-cols-[1fr_2fr_auto] items-end">
+              <label>Dia da semana<select value={item.diaSemana} onChange={e =>
+                atualizarHorarios(horarios.map((v, j) => j === i ? { ...v, diaSemana: Number(e.target.value) } : v))}>
+                {dias.map((d, n) => <option key={d} value={n || 7}>{d}</option>)}
+              </select></label>
+              <Horas aula valor={item} mudar={h =>
+                atualizarHorarios(horarios.map((v, j) => j === i ? { ...v, ...h } : v))} />
+              {extras.length > 0 && <button type="button" className="icone excluir justify-self-end"
+                aria-label={"Remover horário " + (i + 1)} title="Remover horário"
+                onClick={() => atualizarHorarios(horarios.filter((_, j) => j !== i))}>×</button>}
+            </div>
           </fieldset>)}
           <button type="button" className="neutro" disabled={extras.length >= 6} onClick={() => {
             limpar();

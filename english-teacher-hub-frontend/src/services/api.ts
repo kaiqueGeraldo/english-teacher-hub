@@ -36,8 +36,10 @@ export function listar({ nome, status, page }: Filtros, signal: AbortSignal) {
 }
 
 export const obter = (id: string) => api<Aluno>(`alunos/${id}`);
-export const salvar = (dados: DadosAluno, atual?: Aluno) => atual
-  ? api<Aluno>(`alunos/${atual.id}`, "PUT", { ...dados, versao: atual.versao })
+export type Impacto = { revisao: number; recorrencias: number; aulasFuturas: number; comPlanejamento: number };
+export const impacto = (id: string) => api<Impacto>(`alunos/${id}/impacto-inativacao`);
+export const salvar = (dados: DadosAluno, atual?: Aluno, revisao?: number) => atual
+  ? api<Aluno>(`alunos/${atual.id}`, "PUT", { ...dados, versao: atual.versao, revisao, encerrarVinculosFuturos: revisao === undefined ? undefined : true })
   : api<Aluno>("alunos", "POST", dados);
 export const excluir = ({ id, versao }: Aluno) =>
   api<void>(`alunos/${id}?versao=${versao}`, "DELETE");

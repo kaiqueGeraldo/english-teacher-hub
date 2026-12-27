@@ -151,6 +151,12 @@ header nav, .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8
 dialog.painel-aula { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; border-radius: 18px 0 0 18px }
 .perfil { overflow-wrap: anywhere }
 
+.contato { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 24px; border: 1px solid var(--line); background: white; font-size: 14px; max-width: 100%; overflow-wrap: anywhere }
+.contato svg { color: var(--green); flex-shrink: 0 }
+.contato:hover { background: #e6f5ef }
+@media (max-width: 440px) {
+  header nav a { padding-inline: 4px; gap: 4px }
+}
 nav a[aria-current] { color: white; background: var(--green) }
 label, fieldset, .editor > *, .perfil section > * { min-width: 0 }
 .calendario { width: auto; max-width: 100% }

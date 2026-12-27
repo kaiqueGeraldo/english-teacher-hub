@@ -15,7 +15,7 @@ export function Login() {
     ocupar(true);
     try {
       await entrar(String(dados.get("email")).trim(), String(dados.get("senha")));
-      window.location.replace("/agenda");
+      window.location.replace("/dashboard");
     } catch (e) {
       informar(mensagem(e));
       ocupar(false);

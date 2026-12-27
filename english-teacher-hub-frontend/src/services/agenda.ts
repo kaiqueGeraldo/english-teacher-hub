@@ -1,6 +1,16 @@
 import { api, ErroApi } from "./api";
 import type { Detalhe, Perfil, Historico, Livres, Grade, Painel, Pedido, Regra, Semana } from "@/types/agenda";
+import type { Aula } from "@/types/agenda";
 import type { Pagina } from "@/types/aluno";
+
+export type DashboardDados = {
+  hoje: string; revisao: number;
+  resumoSemana: { totalAulas: number; realizadas: number; restantes: number; aulasHoje: number;
+    pendenciasRegistro: number; alunosAtivos: number };
+  aulasHoje: Aula[]; pendenciasRegistro: Aula[]; proximasSemPlanejamento: Aula[];
+};
+
+export const dashboard = (signal: AbortSignal) => api<DashboardDados>("dashboard", "GET", undefined, signal);
 
 type Lista<T> = { revisao: number; itens: T[] };
 
@@ -17,7 +27,7 @@ export async function carregar(inicio: string, signal: AbortSignal): Promise<Pai
   const [semana, grades, regras, alunos] = await Promise.all([
     api<Semana>("agenda/semana?inicio=" + inicio, "GET", undefined, signal),
     api<Lista<Grade>>("grades", "GET", undefined, signal),
-    api<Lista<Regra>>("recorrencias", "GET", undefined, signal),
+    api<Lista<Regra>>("recorrencias?futuras=true", "GET", undefined, signal),
     ativos(signal),
   ]);
   if (semana.revisao !== grades.revisao || semana.revisao !== regras.revisao)

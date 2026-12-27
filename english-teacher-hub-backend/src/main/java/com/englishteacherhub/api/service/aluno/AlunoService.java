@@ -29,6 +29,12 @@ public class AlunoService {
         return new Pagina(resultado.getContent(), page, size, resultado.getTotalElements());
     }
 
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public ControleAgenda.Impacto impacto(UUID id) {
+        consultar(id);
+        return controle.impacto(id);
+    }
+
     public Aluno consultar(UUID id) {
         return alunos.findById(id).orElseThrow(() ->
                 new ErroApi(HttpStatus.NOT_FOUND, "ALUNO_NAO_ENCONTRADO", "Aluno não encontrado."));

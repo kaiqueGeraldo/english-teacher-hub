@@ -32,8 +32,10 @@ it("permite revisar 409 sem sobrescrever o formulário ou reenviar automaticamen
   const user = userEvent.setup();
   const concluir = vi.fn();
   const enviar = vi.fn()
+    .mockResolvedValueOnce(Response.json({ revisao: 1, recorrencias: 0, aulasFuturas: 0 }))
     .mockResolvedValueOnce(Response.json({ codigo: "VERSAO_DESATUALIZADA" }, { status: 409 }))
     .mockResolvedValueOnce(Response.json({ ...aluno, versao: 1, nivel: "B2", nome: "Outro nome" }))
+    .mockResolvedValueOnce(Response.json({ revisao: 2, recorrencias: 0, aulasFuturas: 0 }))
     .mockResolvedValueOnce(Response.json({ ...aluno, versao: 2 }));
   vi.stubGlobal("fetch", enviar);
   render(<Cadastro acao={{ tipo: "editar", aluno }} concluir={concluir} />);
@@ -44,12 +46,30 @@ it("permite revisar 409 sem sobrescrever o formulário ou reenviar automaticamen
   await user.click(screen.getByText("Revisar alterações"));
   expect(screen.getByRole("alert").textContent).toContain("Outro nome");
   await user.click(screen.getByText("Manter meu formulário"));
-  expect(enviar).toHaveBeenCalledTimes(2);
+  expect(enviar).toHaveBeenCalledTimes(3);
   await user.click(screen.getByText("Salvar"));
-  expect(JSON.parse(enviar.mock.calls[2][1].body)).toMatchObject({
+  expect(JSON.parse(enviar.mock.calls[4][1].body)).toMatchObject({
     versao: 1, objetivo: "Viajar amanhã", nivel: "A2", nome: aluno.nome, status: "PAUSADO",
   });
   expect(concluir).toHaveBeenCalledOnce();
+});
+
+it.each(["PAUSADO", "INATIVO"])("exige confirmação explícita para %s", async status => {
+  const user = userEvent.setup();
+  const enviar = vi.fn().mockResolvedValueOnce(Response.json({
+    revisao: 8, recorrencias: 2, aulasFuturas: 3, comPlanejamento: 1,
+  })).mockResolvedValueOnce(Response.json({ ...aluno, status }));
+  vi.stubGlobal("fetch", enviar);
+  render(<Cadastro acao={{ tipo: "editar", aluno }} concluir={vi.fn()} />);
+  await user.selectOptions(screen.getByLabelText("Status"), status);
+  await user.click(screen.getByText("Salvar"));
+  expect(enviar.mock.calls[0][0]).toBe("/api/alunos/aluno/impacto-inativacao");
+  expect((await screen.findByRole("alert")).textContent).toContain("planejamento");
+  expect(enviar).toHaveBeenCalledOnce();
+  await user.click(screen.getByText("Confirmar e encerrar vínculos"));
+  expect(JSON.parse(enviar.mock.calls[1][1].body)).toMatchObject({
+    status, versao: 0, revisao: 8, encerrarVinculosFuturos: true,
+  });
 });
 
 it("aplica máscara, limita dígitos e envia somente E.164", async () => {

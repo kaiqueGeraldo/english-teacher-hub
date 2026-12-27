@@ -4,6 +4,7 @@ import com.englishteacherhub.api.domain.aluno.*;
 import com.englishteacherhub.api.service.aluno.AlunoService;
 import com.englishteacherhub.api.domain.agenda.DadosAgenda.*;
 import com.englishteacherhub.api.service.agenda.PerfilService;
+import com.englishteacherhub.api.service.agenda.ControleAgenda.Impacto;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -18,6 +19,9 @@ import org.springframework.web.bind.annotation.*;
 public class AlunoController {
     private final AlunoService alunos;
     private final PerfilService perfis;
+
+    @GetMapping("/{id}/impacto-inativacao")
+    public Impacto impacto(@PathVariable UUID id) { return alunos.impacto(id); }
 
     @GetMapping("/{id}/perfil")
     public Perfil perfil(@PathVariable UUID id) { return perfis.perfil(id); }

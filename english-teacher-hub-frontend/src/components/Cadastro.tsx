@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
-import { ErroApi, excluir, mensagem, obter, salvar } from "@/services/api";
+import { ErroApi, excluir, impacto, type Impacto, mensagem, obter, salvar } from "@/services/api";
 import { niveis, situacoes, type Aluno, type DadosAluno } from "@/types/aluno";
 
 import { CampoTexto } from "./CampoTexto";
@@ -24,6 +24,7 @@ export function Cadastro({ acao, concluir }: { acao: Acao; concluir: (texto?: st
   const [conflito, desatualizar] = useState(false);
   const [recente, comparar] = useState<Aluno>();
   const [ocupado, ocupar] = useState(false);
+  const [previa, confirmar] = useState<{ dados: DadosAluno; impacto: Impacto }>();
   const dialog = useRef<HTMLDialogElement>(null);
   const removendo = acao.tipo === "excluir";
 
@@ -61,6 +62,13 @@ export function Cadastro({ acao, concluir }: { acao: Acao; concluir: (texto?: st
     if (!dados.nome || !dados.objetivo) return informar("Informe nome e objetivo.");
     if (!dados.email && !dados.whatsapp) return informar("Informe um e-mail ou WhatsApp.");
     return executar(async () => {
+      if (atual && dados.status !== "ATIVO" && dados.status !== atual.status) {
+        const resumo = await impacto(atual.id);
+        if (resumo.recorrencias || resumo.aulasFuturas) {
+          confirmar({ dados, impacto: resumo });
+          return;
+        }
+      }
       await salvar(dados, atual);
       concluir(atual ? "Aluno atualizado." : "Aluno cadastrado.");
     });
@@ -68,11 +76,35 @@ export function Cadastro({ acao, concluir }: { acao: Acao; concluir: (texto?: st
 
   return <dialog ref={dialog} aria-labelledby="titulo" onCancel={e => {
     e.preventDefault();
-    if (!ocupado) concluir();
+    if (!ocupado) {
+      if (previa) confirmar(undefined);
+      else concluir();
+    }
   }}>
-    <form onSubmit={enviar}>
+    {previa && <section className="space-y-4">
+      <h2 id="titulo">{previa.dados.status === "PAUSADO" ? "Pausar" : "Inativar"} {previa.dados.nome}?</h2>
+      <div className="cartao">
+        <p>Horários fixos a encerrar · <strong>{previa.impacto.recorrencias}</strong></p>
+        <p>Aulas futuras já gravadas a desmarcar · <strong>{previa.impacto.aulasFuturas}</strong></p>
+      </div>
+      {previa.impacto.comPlanejamento > 0 && <p role="alert">Atenção! Aulas com planejamento preenchido que serão
+        canceladas · <strong>{previa.impacto.comPlanejamento}</strong>. Os planos continuarão salvos.</p>}
+      <p>Os horários fixos deixarão de gerar aulas. O histórico e as aulas já iniciadas serão mantidos.</p>
+      <div className="acoes justify-end">
+        <button type="button" className="neutro" disabled={ocupado} onClick={() => confirmar(undefined)}>Voltar à edição</button>
+        <button type="button" className="perigo" disabled={ocupado} onClick={() => executar(async () => {
+          try {
+            await salvar(previa.dados, atual, previa.impacto.revisao);
+            concluir("Aluno atualizado.");
+          } finally {
+            confirmar(undefined);
+          }
+        })}>Confirmar e encerrar vínculos</button>
+      </div>
+    </section>}
+    <form hidden={!!previa} onSubmit={enviar}>
       <div className="flex items-center justify-between mb-5">
-        <h2 id="titulo">{removendo ? "Excluir aluno" : atual ? "Editar aluno" : "Novo aluno"}</h2>
+        <h2 id={previa ? undefined : "titulo"}>{removendo ? "Excluir aluno" : atual ? "Editar aluno" : "Novo aluno"}</h2>
         <button type="button" aria-label="Fechar" className="icone" disabled={ocupado} onClick={() => concluir()}><X /></button>
       </div>
       {removendo ? <p>Excluir <strong>{atual?.nome}</strong>? Essa ação não pode ser desfeita.</p> :

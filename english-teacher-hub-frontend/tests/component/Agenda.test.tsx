@@ -4,6 +4,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Materiais } from "@/components/Acompanhamento";
 import { CopiarLivres } from "@/components/CopiarLivres";
+import { Dashboard } from "@/screens/Dashboard";
+import { HorariosFixos } from "@/components/HorariosFixos";
 import { PerfilAluno } from "@/screens/PerfilAluno";
 import { EditorAgenda } from "@/components/EditorAgenda";
 import { QuadroSemana } from "@/components/Semana";
@@ -158,6 +160,32 @@ it("mostra plano, reforços e pagina o histórico", async () => {
   expect(screen.getByText("Pendente")).toBeTruthy();
   await user.click(screen.getByText("Próxima"));
   expect(await screen.findByText("Cancelada")).toBeTruthy();
+});
+
+it("abre o perfil e a aula pela lista de preparação do início", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
+    hoje: data, revisao: 1, aulasHoje: [], pendenciasRegistro: [], proximasSemPlanejamento: [aula],
+    resumoSemana: { totalAulas: 1, realizadas: 0, restantes: 1, aulasHoje: 0, pendenciasRegistro: 0, alunosAtivos: 1 },
+  })));
+  render(<Dashboard />);
+  expect(await screen.findByText(/Seu dia está livre/)).toBeTruthy();
+  await userEvent.click(screen.getByText(/Sem plano/));
+  expect(screen.getByText("Teste").getAttribute("href")).toBe("/alunos/a");
+  expect(screen.getByText("Planejar").getAttribute("href")).toContain("aula=r_teste");
+});
+
+it("agrupa horários por aluno e permite buscar e editar uma regra", async () => {
+  const editar = vi.fn();
+  const segunda = { ...painel.regras[0], diaSemana: 1, id: "outra" };
+  render(<HorariosFixos painel={{ ...painel, regras: [...painel.regras, segunda] }} editar={editar} />);
+  await userEvent.click(screen.getByText("Horários fixos (2)"));
+  expect(screen.getAllByText("Teste")).toHaveLength(1);
+  const busca = screen.getByLabelText("Buscar por aluno");
+  await userEvent.type(busca, "xyz");
+  expect(screen.queryByText("SEG")).toBeNull();
+  await userEvent.clear(busca);
+  await userEvent.click(screen.getByText("SEG"));
+  expect(editar).toHaveBeenCalledWith(segunda);
 });
 
 it("envia dois dias em uma requisição e converte a data final inclusiva", async () => {

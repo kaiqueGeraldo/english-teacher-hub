@@ -1,0 +1,84 @@
+package com.englishteacherhub.api.service.agenda;
+
+import com.englishteacherhub.api.domain.agenda.*;
+import com.englishteacherhub.api.domain.aluno.*;
+import com.englishteacherhub.api.infra.erro.ErroApi;
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class OperacionalTest {
+    private final AgendaRepository banco = mock(AgendaRepository.class);
+    private final UUID id = UUID.randomUUID();
+    private final LocalDate dia = LocalDate.of(2026, 12, 30);
+    private final Aluno aluno = mock(Aluno.class);
+
+    private Recorrencia regra(LocalDate desde, int hora) {
+        return new Recorrencia(UUID.randomUUID(), id, 3, LocalTime.of(hora, 0), LocalTime.of(hora + 1, 0),
+                desde, null, null);
+    }
+
+    @Test void preservaInicioExatoECortaFuturoSemGerarOcorrencia() {
+        var instante = dia.atTime(10, 0);
+        assertEquals(dia.plusDays(1), ControleAgenda.corte(regra(dia, 10), instante));
+        assertEquals(dia, ControleAgenda.corte(regra(dia, 11), instante));
+        assertEquals(dia.plusWeeks(1), ControleAgenda.corte(regra(dia.plusWeeks(1), 9), instante));
+    }
+
+    @Test void dashboardCombinaRaizesEProjecoesSemDuplicar() {
+        var historico = mock(HistoricoRepository.class);
+        var alunos = mock(AlunoRepository.class);
+        var instante = dia.atTime(10, 0);
+        var fixa = regra(dia, 9);
+        var realizada = new Sessao(UUID.randomUUID(), id, dia, fixa.getInicio(), fixa.getFim(),
+                Estado.REALIZADA, fixa.getId(), null);
+        var planejada = new Sessao(UUID.randomUUID(), id, dia, LocalTime.NOON, LocalTime.of(13, 0),
+                Estado.AGENDADA, null, null);
+        var pendente = SessaoService.projetar(regra(dia, 10), dia);
+        when(banco.regras(null)).thenReturn(List.of(fixa, regra(dia, 14), regra(dia, 10)));
+        when(banco.sessoes(any(), any())).thenReturn(List.of(planejada, realizada));
+        when(banco.alunos(Set.of(id))).thenReturn(Map.of(id, aluno));
+        when(banco.planejadas(anyList())).thenReturn(Set.of(planejada.getId()));
+        when(historico.pendencias(instante)).thenReturn(new HistoricoRepository.Pendencias(List.of(pendente), 15));
+        when(alunos.countByStatus(StatusAluno.ATIVO)).thenReturn(2L);
+        var painel = new DashboardService(banco, historico, alunos).consultar(instante);
+        assertEquals(new DashboardService.Resumo(4, 1, 2, 4, 15, 2), painel.resumoSemana());
+        assertEquals(List.of(9, 10, 12, 14), painel.aulasHoje().stream().map(a -> a.inicio().getHour()).toList());
+        assertTrue(painel.aulasHoje().get(2).temPlanejamento());
+        assertEquals(3, painel.proximasSemPlanejamento().size());
+        assertEquals(14, painel.proximasSemPlanejamento().getFirst().inicio().getHour());
+        verify(banco).alunos(anySet());
+        verify(banco).planejadas(anyList());
+    }
+
+    @Test void inativacaoExigeRevisaoECancelaSomenteAgendadas() {
+        var controle = new ControleAgenda(banco);
+        var agenda = new Agenda(1L, 5);
+        var data = LocalDate.now().plusWeeks(2);
+        var fixa = regra(data, 9);
+        var agendada = new Sessao(UUID.randomUUID(), id, data, fixa.getInicio(), fixa.getFim(), Estado.AGENDADA, null, null);
+        var realizada = new Sessao(UUID.randomUUID(), id, data, fixa.getInicio(), fixa.getFim(), Estado.REALIZADA, null, null);
+        when(aluno.getId()).thenReturn(id);
+        when(aluno.getStatus()).thenReturn(StatusAluno.ATIVO);
+        when(banco.regras(id)).thenReturn(List.of(fixa));
+        when(banco.futuras(eq(id), any())).thenReturn(List.of(agendada, realizada));
+        when(banco.planejadas(List.of(agendada))).thenReturn(Set.of(agendada.getId()));
+        when(banco.revisao()).thenReturn(5L);
+        assertEquals(new ControleAgenda.Impacto(5, 1, 1, 1), controle.impacto(id));
+        assertThrows(ErroApi.class, () -> controle.validarAluno(agenda, aluno, inativar(false, 5L)));
+        assertThrows(ErroApi.class, () -> controle.validarAluno(agenda, aluno, inativar(true, null)));
+        assertEquals(Estado.AGENDADA, agendada.getStatus());
+        controle.validarAluno(agenda, aluno, inativar(true, 5L));
+        assertEquals(6, agenda.getRevisao());
+        assertEquals(data, fixa.getAteExclusivo());
+        assertEquals(Estado.CANCELADA, agendada.getStatus());
+        assertEquals(Estado.REALIZADA, realizada.getStatus());
+    }
+
+    private DadosAluno inativar(boolean confirmar, Long revisao) {
+        return new DadosAluno("Teste", "+12025550123", null, Nivel.A1, "Prática", "#abcdef",
+                StatusAluno.INATIVO, null, null, 0L, confirmar, revisao);
+    }
+}

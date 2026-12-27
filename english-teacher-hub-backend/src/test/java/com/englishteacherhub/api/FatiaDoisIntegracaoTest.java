@@ -49,7 +49,7 @@ class FatiaDoisIntegracaoTest {
     long rev() { return grades.listar().revisao(); }
 
     DadosAluno dados(String nome, StatusAluno status, Long versao) {
-        return new DadosAluno(nome, "+12025550123", null, Nivel.A1, "Prática", "#abcdef", status, null, null, versao);
+        return new DadosAluno(nome, "+12025550123", null, Nivel.A1, "Prática", "#abcdef", status, null, null, versao, null, null);
     }
 
     Disponibilidade grade(LocalDate data, int fim) {
@@ -86,6 +86,51 @@ class FatiaDoisIntegracaoTest {
         long antes = rev();
         assertEquals(codigo, assertThrows(ErroApi.class, operacao::run).getCodigo());
         assertEquals(antes, rev());
+    }
+
+    @Autowired DashboardService dashboard;
+
+    @Test void falhaNoFlushDesfazPausaECancelamentos() {
+        fixo(1, 8);
+        var aula = avulsa(segunda, 10, 11, false);
+        var antes = alunos.impacto(aluno);
+        // Força falha de persistência depois de modificar as entidades sob a trava.
+        var invalido = new DadosAluno("Teste", "+12025550123", null, Nivel.A1, null, "#abcdef",
+                StatusAluno.PAUSADO, null, null, alunos.consultar(aluno).getVersao(), true, antes.revisao());
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> alunos.atualizar(aluno, invalido));
+        assertEquals(antes, alunos.impacto(aluno));
+        assertEquals(StatusAluno.ATIVO, alunos.consultar(aluno).getStatus());
+        assertEquals(Estado.AGENDADA, sessoes.consultar(aula.ref()).sessao().status());
+    }
+
+    @Test void pausaAtomicaPreservaPlanoEHistorico() {
+        regras.criar(new Fixo(rev(), aluno, 1, segunda, null, h(8), h(9)));
+        var ref = aulas(segunda).getFirst().ref();
+        sessoes.planejar(ref, new Preparacao(rev(), "Tema", null, null));
+        avulsa(segunda, 10, 11, false);
+        var passada = avulsa(domingo, 7, 8, true);
+        var previa = alunos.impacto(aluno);
+        assertEquals(new ControleAgenda.Impacto(rev(), 1, passada.pendente() ? 2 : 3, 1), previa);
+        var versao = alunos.consultar(aluno).getVersao();
+        recusar("ALUNO_VINCULADO", () -> alunos.atualizar(aluno, dados("Teste", StatusAluno.PAUSADO, versao)));
+        recusar("VERSAO_DESATUALIZADA", () -> alunos.atualizar(aluno, pausa(versao, previa.revisao() - 1)));
+        assertEquals(previa, alunos.impacto(aluno));
+        alunos.atualizar(aluno, pausa(versao, previa.revisao()));
+        assertEquals(previa.revisao() + 1, rev());
+        assertEquals(StatusAluno.PAUSADO, alunos.consultar(aluno).getStatus());
+        assertEquals(segunda, regras.listar(aluno).itens().getFirst().getAteExclusivo());
+        assertTrue(aulas(segunda).isEmpty());
+        assertEquals(Estado.CANCELADA, sessoes.consultar(ref).sessao().status());
+        assertNotNull(sessoes.consultar(ref).sessao().planejamento());
+        if (passada.pendente()) {
+            assertTrue(dashboard.consultar().pendenciasRegistro().stream().anyMatch(a -> a.ref().equals(passada.ref())));
+        }
+        recusar("ALUNO_VINCULADO", () -> alunos.excluir(aluno, alunos.consultar(aluno).getVersao()));
+    }
+
+    private DadosAluno pausa(Long versao, long revisao) {
+        return new DadosAluno("Teste", "+12025550123", null, Nivel.A1, "Prática", "#abcdef",
+                StatusAluno.PAUSADO, null, null, versao, true, revisao);
     }
 
     @Test void loteAtomicoComUmaRevisao() {

@@ -20,12 +20,17 @@ Busca parcial por `nome` sem distinguir maiúsculas, ordenação por nome e id. 
 | GET /alunos | Query opcional `nome`, `status`, `page` e `size` → página de alunos |
 | POST /alunos | Dados de aluno → aluno com id e versao |
 | GET /alunos/{id} | Aluno completo |
-| PUT /alunos/{id} | Dados completos e versao atual → aluno atualizado |
+| GET /alunos/{id}/impacto-inativacao | {revisao, recorrencias, aulasFuturas, comPlanejamento}. Conta horários vigentes ou futuros, sessões AGENDADA já gravadas com início futuro e o subconjunto com plano. Projeções cessam pelo corte do horário, sem duplicar a contagem |
+| PUT /alunos/{id} | Dados completos e versao atual → aluno atualizado. Ao pausar ou inativar com vínculos futuros, exigir encerrarVinculosFuturos=true e revisao da prévia. Sem confirmação, 409 ALUNO_VINCULADO. Revisão divergente ou ausente na confirmação, 409 VERSAO_DESATUALIZADA. Preservar planos e histórico |
 | DELETE /alunos/{id} | Query versao obrigatória. Bloquear se houver regra ou sessão, inclusive histórico |
 | GET /alunos/{id}/perfil | aluno, revisao, proximaAula com plano ou nula, ultimasDificuldades (três registros mais recentes com dificuldade, data e categorias), recorrencias atuais e futuras |
 | GET /alunos/{id}/historico | Página de sessões passadas, mais recentes primeiro, com plano, registro e referências de remarcação. Incluir pendentes projetadas |
 
 Dados obrigatórios de aluno incluem nome, nivel (A1, A2, B1, B2, C1, C2), objetivo, cor hexadecimal #RRGGBB e status (ATIVO, PAUSADO, INATIVO). Exigir pelo menos um contato entre whatsapp e email. observacoes e observacoesCombinado são textos opcionais. Só ATIVO pode receber novas aulas ou regras. Ver política de transição na arquitetura.
+
+## Início
+
+GET /dashboard → {hoje, revisao, resumoSemana, aulasHoje, pendenciasRegistro, proximasSemPlanejamento}. Listas no formato de aula resumida, sem textos pedagógicos. Domingo a sábado, excluindo cancelamentos e origens remarcadas. resumoSemana contém totalAulas, realizadas, restantes (agendadas ainda por iniciar na semana), aulasHoje, pendenciasRegistro (total global de agendadas já iniciadas) e alunosAtivos. Aulas de hoje em ordem de início, dez pendências mais recentes e agendadas sem plano em ordem crescente nos próximos sete dias, até o mesmo horário inclusive.
 
 ## Agenda e acompanhamento (fatias 2 e 3)
 
@@ -40,7 +45,7 @@ Consultas de agenda incluem revisao numérica. Toda mutação desta seção rece
 | GET /grades | Versões ordenadas com id, vigenteDesde, inicio, fim e faixas |
 | POST /grades | vigenteDesde, inicio, fim, faixas completas com diaSemana, inicio, fim e tipo LIVRE, INTERVALO ou BLOQUEADO → grade |
 | PUT /grades/{id} | Mesmos dados. Editar só versão futura sem mudar vigenteDesde → grade |
-| GET /recorrencias | Query alunoId opcional → itens com regras e vigências |
+| GET /recorrencias | Query alunoId opcional e futuras=true opcional para trazer apenas regras com ocorrência futura → itens com regras e vigências |
 | POST /recorrencias | alunoId, diaSemana, inicio, fim, desde e ateExclusivo opcional → regra com id |
 | POST /recorrencias/lote | revisao, alunoId, desde, ateExclusivo opcional e itens (1 a 7 horários com diaSemana, inicio, fim) → 201 {revisao, itens} com regras independentes. Uma única revisão. Qualquer erro desfaz tudo e a mensagem indica o item, o dia da semana e o horário de cada item inválido na validação de negócio. O código HTTP e o código de erro seguem a primeira falha |
 | POST /recorrencias/{id}/alteracoes | efetivaEm, diaSemana, inicio, fim → regra anterior encerrada e nova regra com anteriorId, herdando limite final |

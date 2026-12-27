@@ -1,3 +1,4 @@
+import * as bandeiras from "country-flag-icons/react/3x2";
 import { useState } from "react";
 import { getCountries, getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js/max";
 import { telefone } from "@/lib/telefone";
@@ -11,14 +12,17 @@ export function WhatsApp({ original }: { original?: string | null }) {
   const [pais, selecionar] = useState<CountryCode>(inicial?.country ?? "BR");
   const [valor, mudar] = useState(inicial?.formatNational() ?? original ?? "");
   const { e164 } = telefone(valor, pais);
+  const Bandeira = bandeiras[pais];
   const invalido = !!valor && !e164;
-  return <div className="col-span-full grid gap-3 sm:grid-cols-2">
-    <label>País do WhatsApp<select value={pais} onChange={e => {
+  return <div className="col-span-full grid items-start gap-3 sm:grid-cols-2">
+    <label>País do WhatsApp<span className="flex gap-2 items-center min-w-0">
+      <Bandeira aria-hidden="true" className="w-7 shrink-0 rounded-sm" />
+      <select value={pais} onChange={e => {
       selecionar(e.target.value as CountryCode);
       mudar("");
     }}>
       {paises.map(p => <option key={p.id} value={p.id}>{p.nome} (+{p.ddi})</option>)}
-    </select></label>
+    </select></span></label>
     <div>
       <label>WhatsApp<input name="telefoneNacional" type="tel" autoComplete="tel-national" maxLength={32}
         value={valor} aria-invalid={invalido} aria-describedby="ajuda-telefone"

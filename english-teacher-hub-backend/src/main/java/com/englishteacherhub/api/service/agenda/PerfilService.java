@@ -22,8 +22,7 @@ public class PerfilService {
     public Perfil perfil(UUID id) {
         var aluno = controle.buscar(Aluno.class, id);
         var agora = agora();
-        var regras = banco.regras(id).stream().filter(r -> r.getAteExclusivo() == null
-                || r.getAteExclusivo().isAfter(agora.toLocalDate())).toList();
+        var regras = controle.regrasFuturas(id, agora);
         var aula = proxima(agora, regras, banco.futuras(id, agora));
         var plano = aula == null || aula.getId() == null ? null : banco.obter(Planejamento.class, aula.getId());
         var recentes = banco.comDificuldade(id);

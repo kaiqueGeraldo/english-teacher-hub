@@ -1,12 +1,15 @@
 "use client";
 
+import { CircleArrowLeft, Mail, MessageCircle } from "lucide-react";
+import { LinhaFixa } from "@/components/HorariosFixos";
+import { useToast } from "@/components/Toast";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Cadastro } from "@/components/Cadastro";
 import { situacoes } from "@/types/aluno";
 import { formatarTelefone } from "@/lib/telefone";
 import { Origens, VerPlano } from "@/components/Acompanhamento";
-import { brasileira, deslocar, dias } from "@/lib/datas";
+import { brasileira } from "@/lib/datas";
 import { historico, perfil } from "@/services/agenda";
 import { mensagem } from "@/services/api";
 import type { Detalhe, Historico, Perfil } from "@/types/agenda";
@@ -56,9 +59,9 @@ function Resumo({ dados, editar }: { dados: Perfil; editar: () => void }) {
       </div>
       <div className="acoes">
         {aluno.whatsapp && (/^\+[1-9]\d{7,14}$/.test(aluno.whatsapp)
-          ? <a className="underline" target="_blank" rel="noopener noreferrer" href={"https://wa.me/" + aluno.whatsapp.slice(1)}>
-            {formatarTelefone(aluno.whatsapp)}</a> : <span>{aluno.whatsapp}</span>)}
-        {aluno.email && <a className="underline" href={"mailto:" + encodeURIComponent(aluno.email).replace("%40", "@")}>{aluno.email}</a>}
+          ? <a className="contato" target="_blank" rel="noopener noreferrer" href={"https://wa.me/" + aluno.whatsapp.slice(1)}>
+            <MessageCircle size={17} />{formatarTelefone(aluno.whatsapp)}</a> : <span>{aluno.whatsapp}</span>)}
+        {aluno.email && <a className="contato" href={"mailto:" + encodeURIComponent(aluno.email).replace("%40", "@")}><Mail size={17} />{aluno.email}</a>}
       </div>
       <p className="whitespace-pre-wrap"><strong>Objetivo</strong> · {aluno.objetivo}</p>
       <dl className="cartao grid grid-cols-3 text-center">
@@ -94,13 +97,13 @@ function Resumo({ dados, editar }: { dados: Perfil; editar: () => void }) {
     <section className="lista p-5 space-y-2">
       <h2>Horários fixos atuais e futuros</h2>
       {!recorrencias.length && <p>Nenhum horário fixo.</p>}
-      {recorrencias.map(r => <p key={r.id}>{dias[r.diaSemana % 7]} · {r.inicio} – {r.fim}
-        {" · desde " + brasileira(r.desde)}{r.ateExclusivo && " até " + brasileira(deslocar(r.ateExclusivo, -1))}</p>)}
+      {recorrencias.map(r => <LinhaFixa key={r.id} regra={r} />)}
     </section>
   </>;
 }
 
 export function PerfilAluno({ id }: { id: string }) {
+  const { toast, anunciar } = useToast();
   const [dados, definir] = useState<Perfil>();
   const [pagina, mostrar] = useState<Historico>();
   const [editando, editar] = useState(false);
@@ -124,11 +127,13 @@ export function PerfilAluno({ id }: { id: string }) {
     return () => controle.abort();
   }, [id, page]);
   return <div className="perfil space-y-5">
-    <Link href="/alunos" className="underline">Voltar para alunos</Link>
+    <Link href="/alunos" className="contato"><CircleArrowLeft size={19} />Alunos</Link>
+    {toast}
     {erro && <p role="alert">{erro} <button className="neutro" onClick={() => location.reload()}>Recarregar</button></p>}
     {dados && editando && <Cadastro acao={{ tipo: "editar", aluno: dados.aluno }} concluir={texto => {
       editar(false);
       if (texto) {
+        anunciar(texto);
         falhar("");
         atualizar(v => v + 1);
       }

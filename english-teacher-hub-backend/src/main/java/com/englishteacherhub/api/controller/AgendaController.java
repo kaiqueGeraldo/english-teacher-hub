@@ -13,6 +13,11 @@ import static org.springframework.http.HttpStatus.CREATED;
 @RestController
 @RequiredArgsConstructor
 public class AgendaController {
+    private final DashboardService dashboard;
+
+    @GetMapping("/dashboard")
+    public DashboardService.Dashboard dashboard() { return dashboard.consultar(); }
+
     private final GradeService grades;
     private final RecorrenciaService regras;
     private final SessaoService sessoes;
@@ -33,8 +38,9 @@ public class AgendaController {
     }
 
     @GetMapping("/recorrencias")
-    public Lista<Recorrencia> listar(@RequestParam(required = false) UUID alunoId) {
-        return regras.listar(alunoId);
+    public Lista<Recorrencia> listar(@RequestParam(required = false) UUID alunoId,
+            @RequestParam(defaultValue = "false") boolean futuras) {
+        return futuras ? regras.futuras(alunoId) : regras.listar(alunoId);
     }
 
     @PostMapping("/recorrencias/lote")
