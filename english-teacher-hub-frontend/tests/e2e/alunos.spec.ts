@@ -22,7 +22,7 @@ async function entrar(page: Page) {
   expect(resposta.status()).toBe(200);
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByRole("heading", { name: "Pendências e preparação" })).toBeVisible();
-  await page.getByRole("link", { name: "Alunos" }).click();
+  await page.getByRole("link", { name: "Alunos", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Alunos", exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/alunos$/);
 }
@@ -46,7 +46,7 @@ test("agenda semanal com rolagem interna e navegação", async ({ page }, info) 
   const data = (await pausa.getAttribute("aria-label"))!.split(", ")[1];
   await pausa.click();
   const editor = page.getByRole("dialog");
-  await editor.getByLabel("Aluno", { exact: true }).selectOption({ label: "Bruno Seixas" });
+  await editor.getByRole("combobox", { name: "Aluno", exact: true }).selectOption({ label: "Bruno Seixas" });
   await botao(page, "Salvar").click();
   await editor.getByRole("checkbox").check();
   await botao(page, "Salvar").click();
@@ -55,7 +55,8 @@ test("agenda semanal com rolagem interna e navegação", async ({ page }, info) 
   await botao(page, "Cancelar aula").click();
   await botao(page, "Revisar cancelamento").click();
   await botao(page, "Confirmar cancelamento").click();
-  await expect(editor).toBeHidden();
+  // A confirmação e o editor coexistem durante a animação de saída.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(botao(page, "Intervalo, " + data + ", 11:00 – 11:30")).toBeVisible();
 });
 
@@ -177,10 +178,11 @@ test("paginação, filtros, edição concorrente e exclusão", async ({ page }, 
   const resposta = await conflito;
   expect(resposta.status()).toBe(409);
   expect((await resposta.json()).codigo).toBe("VERSAO_DESATUALIZADA");
-  await expect(page.getByRole("alert")).toContainText(/Cadastro desatualizado/i);
+  const alerta = janela.getByRole("alert");
+  await expect(alerta).toContainText(/Cadastro desatualizado/i);
   await expect(objetivo).toHaveValue("Viajar e trabalhar");
   await botao(page, "Revisar alterações").click();
-  await expect(page.getByRole("alert")).toContainText("Atualizado em outra aba");
+  await expect(alerta).toContainText("Atualizado em outra aba");
   await botao(page, "Manter meu formulário").click();
   await expect(objetivo).toHaveValue("Viajar e trabalhar");
   await objetivo.fill("Conversação");
