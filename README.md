@@ -137,9 +137,11 @@ Só módulos fora do escopo admitem jobs `skipped`. Quando ambos são selecionad
 
 Pushes e execuções manuais na `main` compartilham uma [fila do GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) desde a CI até o fim da publicação. Isso reduz o paralelismo e evita publicações simultâneas entre essas execuções. A fila segue a ordem de entrada, sem garantir a ordem dos commits. Para repetir uma publicação, prefira uma nova execução manual na `main` atual.
 
-### GitHub Actions Secrets
+### GitHub Actions · ambiente `Production`
 
-Cadastre em **Settings → Secrets and variables → Actions → Repository secrets**.
+Em **Settings → Environments**, crie ou abra `Production` e cadastre os cinco valores em **Environment secrets**. Somente os jobs `deploy-backend` e `deploy-frontend` usam esse ambiente. Não é necessário duplicar os valores nos secrets do repositório.
+
+Em **Deployment branches and tags**, limite as publicações à branch `main`. Se houver aprovação obrigatória, cada job de deploy aguardará a liberação do ambiente antes de acessar os secrets.
 
 | Secret | Valor |
 | --- | --- |
@@ -183,7 +185,7 @@ Redirecione aliases para a origem canônica. Mantenha essas variáveis sem `NEXT
 1. Provisione o banco na Railway. Confira a versão principal 17 com `SHOW server_version;` e permita a criação de `btree_gist` pela V2 ou instale a extensão previamente.
 2. Crie um serviço vazio para a API no mesmo ambiente, configure as variáveis acima e gere o domínio HTTPS. O [railway.toml](english-teacher-hub-backend/railway.toml) seleciona o Dockerfile, aguarda até 180 segundos por `GET /health` e define reinício `ON_FAILURE`. O endpoint retorna 503 até o Spring aceitar tráfego e 200 quando pronto.
 3. Crie o projeto Vercel com preset Next.js e Node 24. Configure o domínio canônico e as duas variáveis de Production. O workflow executa `vercel pull`, `vercel build` e `vercel deploy --prebuilt` em produção.
-4. Cadastre os cinco secrets antes do primeiro push com mudanças nos módulos. Com o workflow disponível na `main`, se ainda não houve publicação, execute manualmente com ambos marcados. Confira o sucesso da API e, em seguida, da interface.
+4. Confira os cinco secrets do ambiente `Production` no GitHub. Se ainda não houve publicação, abra **Actions → CI/CD → Run workflow** na `main` e marque `deploy_backend` e `deploy_frontend`. Confira o sucesso da API e, em seguida, da interface.
 5. Entre em `/login`, troque a senha temporária e confira `/admin/usuarios`. Remova `PROFESSOR_EMAIL` e `PROFESSOR_PASSWORD` do serviço, aplique a alteração e confirme o login com a nova senha. O bootstrap preserva nome, senha e status de contas existentes. Na atualização da v1, a V7 conserva a conta legada como PROFESSOR. Crie um professor pelo painel se necessário.
 
 ### Conferência após publicação

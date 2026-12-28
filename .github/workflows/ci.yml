@@ -107,6 +107,7 @@ jobs:
         run: bash .github/integracao.sh
 
   deploy-backend:
+    environment: Production
     needs: [changes, ci-backend, ci-frontend]
     if: >-
       !cancelled() && needs.changes.result == 'success' &&
@@ -147,6 +148,7 @@ jobs:
           echo "Railway confirmou SUCCESS."
 
   deploy-frontend:
+    environment: Production
     needs: [changes, ci-backend, ci-frontend, deploy-backend]
     if: >-
       !cancelled() && needs.changes.result == 'success' &&
