@@ -1,19 +1,27 @@
-# Arquitetura • v2.0, backend
+# Teacher Hub · Arquitetura da v2.0.0
 
-Monólito Spring Boot com banco PostgreSQL e um painel Next.js. O navegador fala apenas com o BFF da própria origem. Cada professor serializa apenas as próprias escritas. Leituras projetam semanas sem jobs e sem alterar o banco.
+O Teacher Hub é um monólito Spring Boot com PostgreSQL e uma aplicação Next.js. O professor é a unidade de isolamento. Cada agenda tem sua própria revisão e trava de escrita. A leitura de uma semana projeta aulas sob demanda, sem jobs ou gravações no banco.
 
-## Inspeção técnica da referência
+## Componentes e limites
 
-| Evidência em controle-financeiro | Reaproveitar | Omitir ou adaptar |
-| --- | --- | --- |
-| Backend, pom.xml e src/main/java | Java 21, Maven Wrapper e Enforcer, Spring Boot 4.0.2, MVC, Validation, JPA, controller, service, domain por assunto com DTOs e repositórios, infra para erros e segurança | Domínio financeiro, importação POI, cache, ShedLock, e-mail, onboarding |
-| Backend, src/main/resources, pom e Compose | Flyway em db/migration, validação dos nomes, clean desabilitado, Hibernate ddl-auto validate, postgres:17-alpine, volume e Testcontainers | Schema novo desde V1, sem migrações legadas ou pgAdmin obrigatório |
-| Backend, infra/security e AuthController, frontend, src/app/api/[...path] | Spring Security stateless, BCrypt, JWT HS256 via java-jwt 4.4.0, filtro Bearer, BFF converte cookie em Authorization | Login, identidade, gestão de contas e troca de senha. Sem registro público ou recuperação por e-mail |
-| Frontend, package.json, tsconfig e src | Next 16.1.6 App Router, React 19.2.3, TypeScript 5 strict, alias @/* para src, Tailwind 4, screens, components, services, hooks, types e validators conforme necessidade | Dashboard operacional sem gráficos ou bibliotecas de precisão monetária |
-| .github/workflows/ci.yml e scripts | GitHub Actions com Java 21 e Node 24, caches Maven/npm, lint, tipos, testes, build e E2E | Simplificar para Linux, sem probes remotos, scripts proprietários de orquestração e matriz Windows |
-| .gitignore | Ausente na raiz consultada. Consolidar regras dos módulos para target, .next, node_modules, segredos e IDE, preservando .env.example | Nenhuma cópia de artefatos locais |
+| Componente | Responsabilidade |
+| --- | --- |
+| Navegador | Renderiza a interface em pt-BR e envia requisições para `/api` na mesma origem. Mantém datas e horas civis separadas. |
+| Next.js 16, React 19 e TypeScript estrito na Vercel | O [proxy](../english-teacher-hub-frontend/src/proxy.ts) consulta a identidade para a navegação. O [BFF](../english-teacher-hub-frontend/src/app/api/%5B...path%5D/route.ts) permite combinações explícitas de rota e método, valida `APP_ORIGIN` nas mutações e encaminha o JWT ao Spring via Bearer. |
+| Java 21 e Spring Boot 4 na Railway | Spring Security valida o token e a conta. Controllers validam DTOs, serviços controlam transações e regras, repositórios restringem o acesso aos dados. A API aplica a autorização inclusive em chamadas diretas. |
+| PostgreSQL 17 na Railway | Banco privado com volume persistente. Flyway aplica [V1–V7](../english-teacher-hub-backend/src/main/resources/db/migration/) e Hibernate valida o esquema. A extensão `btree_gist` permite combinar a identidade do professor e o intervalo na exclusão de sessões. |
 
-Na Fatia 1, por decisão aprovada, o Compose e os testes usam `postgres:17-alpine`. Na v1.0.0, o Dockerfile compila com Maven Wrapper sobre `eclipse-temurin:21-jdk` e executa o JAR sem privilégios sobre `eclipse-temurin:21-jre`. A Railway injeta `PORT` e consulta `GET /health` após o provisionamento. O script `iniciar.ps1` coordena o Docker Desktop e o Compose. A API usa a porta 8080, o PostgreSQL usa 5433 no host e 5432 internamente. As demais versões seguem a referência. Antes da publicação, revisar correções compatíveis de segurança e registrar qualquer divergência. Redis e comunicação externa ficam fora.
+O BFF usa `API_BASE_URL` no servidor, sem cache e com limite de 12 segundos na chamada à API. A sessão permanece no cookie HttpOnly. O [contrato](API_CONTRACT.md) detalha o JSON de cada camada, os erros e a navegação por papel.
+
+## Execução e produção
+
+No Windows, [iniciar.ps1](../iniciar.ps1) coordena Docker Desktop, Compose e Next. O PostgreSQL local usa `postgres:17-alpine` na porta 5433 do host e 5432 na rede interna. O Next atende em 3000 e a API em 8080. O [Dockerfile](../english-teacher-hub-backend/Dockerfile) compila com JDK 21 e executa o JAR sem privilégios no JRE 21.
+
+Em produção, a Railway fornece `PORT`. O [healthcheck](../english-teacher-hub-backend/railway.toml) aguarda até 180 segundos por `GET /health`. A resposta indica a prontidão do Spring após a inicialização. O endpoint não consulta o banco a cada chamada.
+
+O [GitHub Actions](../.github/workflows/ci.yml) seleciona os módulos por caminho ou por escolha manual. Pull requests executam CI. Somente a `main` publica pelo ambiente `Production`. A [integração](../.github/integracao.sh) roda uma vez quando há módulos selecionados. Com ambos no escopo, as duas CIs precisam passar antes da API e o deploy da API precisa confirmar sucesso antes da Vercel. Um job ignorado só é aceito fora do escopo.
+
+A fila compartilhada reduz o paralelismo para evitar publicações simultâneas. Uma falha da Vercel mantém a nova API ativa. Preserve compatibilidade com a interface anterior durante a transição. Consulte o [procedimento de publicação](../README.md#primeiro-deploy) para variáveis, secrets e primeiro acesso.
 
 ## DER lógico
 
@@ -39,22 +47,22 @@ A tabela professor representa contas dos dois papéis. Só PROFESSOR possui agen
 | --- | --- |
 | professor | PK UUID, email único por lower(email), senha_hash, nome, papel, ativo, precisa_trocar_senha, criado_em, atualizado_em |
 | agenda | PK professor_id, revisao crescente por professor |
-| grade | PK UUID, vigente_desde única por professor, inicio, fim. Vale até o próximo início de vigência |
+| grade | PK UUID, FK professor_id, vigente_desde única por professor, inicio, fim. Vale até o próximo início de vigência |
 | faixa | PK UUID, FK grade_id, dia_semana, inicio, fim, tipo. Uma grade contém várias faixas disjuntas em cada dia |
-| aluno | PK UUID, nome, whatsapp, email, nivel, objetivo, cor, status, observacoes, observacoes_combinado, versao |
+| aluno | PK UUID, FK professor_id, nome, whatsapp, email, nivel, objetivo, cor, status, observacoes, observacoes_combinado, versao |
 | evolucao_nivel | PK UUID, FK aluno_id com exclusão em cascata, nivel_anterior, nivel_novo, data_mudanca, observacao opcional, criado_em |
-| recorrencia | PK UUID, FK aluno_id, dia_semana, inicio, fim, desde, ate_exclusivo opcional, FK anterior_id única opcional para a versão substituída |
-| sessao | PK UUID, FK aluno_id, data, inicio, fim, status, motivo opcional (300 caracteres), FK recorrencia_id opcional, FK remarcada_de_id única opcional para a sessão anterior |
+| recorrencia | PK UUID, professor_id, FK aluno_id, dia_semana, inicio, fim, desde, ate_exclusivo opcional, FK anterior_id única opcional para a versão substituída |
+| sessao | PK UUID, professor_id, FK aluno_id, data, inicio, fim, status, motivo opcional (300 caracteres), FK recorrencia_id opcional, FK remarcada_de_id única opcional para a sessão anterior |
 | planejamento | PK e FK sessao_id, tema, materiais como texto com links, tarefa |
 | registro | PK e FK sessao_id, resumo, avancos, dificuldades |
 | registro_categoria | PK (sessao_id, categoria), FK para registro e CHECK de valores permitidos |
 
-Um aluno possui várias regras e sessões. Cada regra possui zero ou mais sessões materializadas. Uma sessão aceita no máximo um planejamento e um registro. A sessão raiz da regra tem unicidade por (recorrencia_id, data) em **todos** os estados. Uma avulsa não tem regra. O destino de remarcação tem apenas a referência à sessão anterior e mantém o mesmo aluno. Proibir ciclos por criação de destino sempre novo. FKs restritivas evitam apagar histórico. Indexar sessões por data e por (aluno_id, data), regras por dia e vigência.
+Um aluno possui várias regras e sessões. Cada regra possui zero ou mais sessões materializadas. Uma sessão aceita no máximo um planejamento e um registro. A sessão raiz da regra tem unicidade por (recorrencia_id, data) em **todos** os estados. Uma avulsa não tem regra. O destino de remarcação tem apenas a referência à sessão anterior e mantém o mesmo aluno. Proibir ciclos por criação de destino sempre novo. FKs restritivas evitam apagar histórico. Desde a V7, os índices de busca de sessões e recorrências começam por professor_id.
 
 ## Cálculo da semana
 
 - Usar LocalDate e LocalTime, DATE e TIME sem fuso, precisão de minutos, limites :00 ou :30, início menor que fim no mesmo dia. Intervalos [início, fim) admitem aulas consecutivas. Relógio de negócio em America/Sao_Paulo. No navegador manter datas civis sem conversão UTC.
-- Domingo a sábado, grade inicial 07:00–21:00. Proposta inicial editável de segunda a sexta com pausa 11:00–12:30 e finais de semana bloqueados. Lacunas são bloqueadas. Versões da grade começam no domingo, preservando semanas passadas. A primeira confirmação grava a base de 29/12/2019. Grades existentes, inclusive as de 01/01/2020 com revisão zero, permanecem válidas.
+- A semana vai de domingo a sábado. Não há grade automática. A interface sugere 07:00–21:00 de segunda a sexta com pausa 11:00–12:30 e finais de semana bloqueados. Lacunas são bloqueadas. Versões da grade começam no domingo, preservando semanas passadas. A primeira confirmação grava a base de 29/12/2019. Grades existentes, inclusive as de 01/01/2020 com revisão zero, permanecem válidas.
 - Para cada data, carregar a grade vigente e regras válidas cujo dia coincida. Projetar uma AGENDADA por (regra, data) somente se a raiz persistida não existir. Somar sessões persistidas da semana, inclusive destinos vindos de semanas diferentes. CANCELADA e REMARCADA suprimem a projeção, liberam o bloco e continuam no histórico. AGENDADA e REALIZADA ocupam tempo. O passado sem registro permanece AGENDADA pendente de confirmação.
 - Ao planejar, registrar, cancelar ou remarcar, materializar a raiz na transação se necessário. Remarcar valida o destino antes de gravar, marca a origem REMARCADA e cria uma AGENDADA ligada à anterior. Transferir o plano para o destino. Repetir o processo em novas mudanças. Cancelar o destino mantém a origem suprimida. Uma falha desfaz toda a operação.
 - Alterar o fixo a partir de D encerra a versão anterior em D exclusivo e inicia outra em D inclusivo. A primeira ocorrência respeita o novo dia. Encerrar só corta a vigência. Não atingir outras regras do aluno. D deve ser futura e posterior ao início da versão vigente, sem reescrever sucessoras. Exceções datadas continuam na regra original e destinos independentes ficam reservados. Se houver plano agendado na raiz afetada, exigir remarcação ou cancelamento explícito antes de cortar. Bloquear corte sobre realizada. Se nova regra recriar uma data já cancelada ou remarcada nessa linhagem, rejeitar e informar as datas para escolher outro início. Nenhum plano é apagado silenciosamente.
@@ -62,7 +70,7 @@ Um aluno possui várias regras e sessões. Cada regra possui zero ou mais sessõ
 
 ## Integridade e concorrência
 
-Cada escrita da agenda trava a linha agenda para atualização, verifica revisão, recarrega os dados, valida e incrementa a revisão no mesmo commit. Também usar a trava nas mudanças de aluno que afetam a agenda. Leituras compostas usam um snapshot consistente. O custo é uma escrita por vez, aceitável para um professor. Uma exclusão GiST por intervalo local de data e hora para sessões ocupantes impede dupla reserva física. Ela não cobre projeções.
+Cada escrita da agenda trava a linha agenda para atualização, verifica revisão, recarrega os dados, valida e incrementa a revisão no mesmo commit. Também usar a trava nas mudanças de aluno que afetam a agenda. Leituras compostas usam um snapshot consistente. Escritas do mesmo professor aguardam a liberação da trava. Professores diferentes podem gravar em paralelo. Uma exclusão GiST por professor e intervalo local de data e hora para sessões ocupantes impede dupla reserva física. Ela não cobre projeções.
 
 - Sessão pontual exige cobertura livre integral (salvo a exceção da decisão 2) e ausência de interseção com sessões e projeções, excluindo só a própria origem em uma mudança. Sobreposição existe quando cada início antecede o fim do outro.
 - Para regras sem fim, comparar dia e horários com todas as regras de vigência comum, verificando se existe o dia na interseção. Reservar o horário fixo mesmo com exceções isoladas. Validar também cada versão da disponibilidade alcançada e todas as sessões datadas ocupantes no período. Nenhuma janela arbitrária de semanas. Para sessão avulsa, uma exceção libera o horário efetivamente cancelado.
@@ -77,7 +85,7 @@ Cada escrita da agenda trava a linha agenda para atualização, verifica revisã
 
 ## Migração e isolamento na v2
 
-V7 converte o singleton legado em PROFESSOR com UUID e conserva revisão, grade, alunos e histórico. Em banco novo descarta a agenda vazia. Se uma carga SQL antiga deixou dados sem conta, a V7 os associa à conta inativa legado@example.invalid. O ADMIN precisa redefinir sua senha e ativá-la para permitir login. No primeiro boot sem ADMIN configure PROFESSOR_EMAIL e PROFESSOR_PASSWORD para um administrador com e-mail diferente do legado. A inserção do primeiro ADMIN define precisa_trocar_senha=true. Até concluir a troca, a conta pode consultar a própria identidade, alterar a senha ou sair. O bootstrap não promove contas, não sobrescreve senhas e preserva a situação das contas existentes. Tokens numéricos da v1 exigem novo login.
+V7 converte o singleton legado em PROFESSOR com UUID e conserva revisão, grade, alunos e histórico. Em banco novo descarta a agenda vazia. Se uma carga SQL antiga deixou dados sem conta, a V7 os associa à conta inativa legado@example.invalid. O ADMIN precisa redefinir sua senha e ativá-la para permitir login. No primeiro boot sem ADMIN configure PROFESSOR_EMAIL e PROFESSOR_PASSWORD para um administrador com e-mail diferente do legado. A inserção do primeiro ADMIN define precisa_trocar_senha=true. Até concluir a troca, a conta pode consultar a própria identidade, alterar a senha ou sair. O bootstrap não promove contas, não sobrescreve senhas e preserva a situação das contas existentes. Em produção, as duas variáveis de bootstrap foram removidas após a troca da senha. Tokens numéricos da v1 exigem novo login.
 
 A FK composta da agenda exige papel PROFESSOR. Grade, aluno, recorrência e sessão referenciam a conta e a agenda. FKs compostas protegem aluno, versões, raízes e remarcações. Faixa, evolução, planejamento, registro e categorias herdam a posse pela FK do pai. Consultas JPA e SQL nativo usam a identidade do contexto de segurança. A exclusão GiST considera professor e intervalo. O bloqueio da agenda protege também projeções. Ao criar um PROFESSOR, o serviço insere conta e agenda vazia numa transação. A sugestão de 15 faixas existe apenas na interface até a confirmação. O dashboard consulta a grade vigente sem carregar as faixas. ADMIN não recebe agenda.
 
@@ -94,4 +102,4 @@ A listagem administrativa agrega alunos sem carregar seus dados. Mudanças de st
 | Recorrencia | id, professor_id e aluno_id UUID, dia_semana INTEGER, inicio e fim TIME, desde DATE, ate_exclusivo DATE e anterior_id UUID opcionais |
 | Sessao | id, professor_id e aluno_id UUID, data DATE, inicio e fim TIME, status VARCHAR(10), recorrencia_id e remarcada_de_id UUID opcionais, motivo VARCHAR(300) opcional |
 
-O campo professor_id das quatro entidades de domínio é obrigatório, herdado de DoProfessor e imutável. O teste offline inicializa os metadados. A confirmação do esquema por ddl-auto=validate depende da execução em PostgreSQL 17.
+O campo professor_id das quatro entidades de domínio é obrigatório, herdado de DoProfessor e imutável. O teste offline inicializa os metadados. A CI também inicializa a aplicação com PostgreSQL 17 real e verifica a sequência de versões em flyway_schema_history.
