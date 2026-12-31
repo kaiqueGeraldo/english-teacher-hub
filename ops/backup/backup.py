@@ -1,10 +1,12 @@
 """Backup diário do Teacher Hub. Nunca registrar stderr, URLs ou conteúdo do banco."""
 import hashlib
+import http.client
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -123,5 +125,33 @@ def backup():
         return 1
 
 
+def notify(status):
+    """Só o resultado sai da Railway. Não seguir redirecionamentos nem enviar logs."""
+    target = os.environ.get("HEALTHCHECKS_URL", "")
+    match = re.fullmatch(r"https://hc-ping\.com/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/?", target)
+    if not match:
+        print("monitor_error invalid_config", file=sys.stderr)
+        return False
+    path = "/" + match[1] + ("/fail" if status else "")
+    for delay in (0, 2, 5):
+        if delay:
+            time.sleep(delay)
+        connection = http.client.HTTPSConnection("hc-ping.com", timeout=6)
+        try:
+            connection.request("POST", path, body=b"")
+            response = connection.getresponse()
+            if response.status == 200:
+                print("monitor_ok signal=" + ("failure" if status else "success"))
+                return True
+        except (OSError, http.client.HTTPException):
+            pass
+        finally:
+            connection.close()
+    print("monitor_error delivery", file=sys.stderr)
+    return False
+
+
 if __name__ == "__main__":
-    sys.exit(backup())
+    result = backup()
+    delivered = notify(result)
+    sys.exit(result if delivered else 1)

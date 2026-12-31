@@ -1,5 +1,9 @@
 # Teacher Hub · Entregas e verificações
 
+## Alertas do backup · 31/12/2026
+
+O Healthchecks.io monitora o cron das 06h UTC com tolerância de 30 minutos. O Gmail recebeu dois alertas DOWN e duas recuperações UP. A ausência foi simulada com prazo reduzido. A falha explícita foi testada em Docker sem credenciais do banco ou do R2, com saída 1. Após configurar o horário definitivo, a execução manual na Railway registrou `backup_ok`, download, descriptografia, leitura com pg_restore e `monitor_ok signal=success`. A próxima execução automática ainda não foi observada.
+
 ## Backup na Railway · 31/12/2026
 
 O serviço postgres-backup-r2 foi publicado com o CLI a partir de ops/backup. Cron diário às 06h UTC, 1 vCPU, 500 MB de memória, sem volume e sem reinício automático. PostgreSQL e cron sem proxy TCP público. O workflow Backup PostgreSQL foi desativado pelo painel do GitHub após o teste, preservando CI/CD, histórico e Secrets. O YAML do backup legado mantém apenas workflow_dispatch para evitar duplicar o cron caso seja reativado.

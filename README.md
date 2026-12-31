@@ -229,6 +229,12 @@ O cron em produção usa as seguintes variáveis.
 
 O cron usa pg_dump 17 em formato custom, criptografa com GnuPG AES-256 e envia apenas `teacher-hub/AAAA/MM/DD/HHMMSSZ-<id>.dump.gpg`. Baixa o objeto, compara SHA-256, descriptografa, compara o dump e percorre o arquivo com pg_restore. Sucesso exige saída zero e `backup_ok`. Em caso de `backup_error`, confira a etapa e repita após corrigir. Monitore também a ausência de cópias diárias e configure retenção no bucket. Este processo cobre o banco, inclusive metadados, e não copia os documentos dos alunos.
 
+### Alertas do backup
+
+O monitor **Teacher Hub · Backup PostgreSQL** do Healthchecks.io espera um sinal diário às 06h UTC, com tolerância de 30 minutos. O cron lê `HEALTHCHECKS_URL` no serviço Railway. Trate essa URL como segredo, pois permite simular o resultado. Nunca a coloque em logs, no repositório ou no frontend.
+
+O serviço envia um POST vazio após validar a cópia recuperada do R2. Se a rotina retornar erro, envia o sinal de falha. O monitor avisa por e-mail quando entra em falha ou quando o prazo vence sem sucesso. Também notifica a recuperação. Se o processo for interrompido antes do aviso, a ausência de sinal cobre a falha. Verifique `backup_ok` e `monitor_ok signal=success` na Railway. Se o backup passou e o envio do sinal falhou, confira o objeto e a configuração do monitor antes de repetir a execução.
+
 ### Restaurar um .dump.gpg
 
 Baixe o objeto em uma máquina confiável. Use uma base PostgreSQL 17 vazia e isolada para o ensaio, com as credenciais configuradas via serviço libpq e arquivo de senha protegido. O exemplo usa Bash e o serviço local `teacher_hub_restore`. Informe a frase apenas no prompt do GnuPG.
