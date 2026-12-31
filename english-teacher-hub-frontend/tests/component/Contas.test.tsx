@@ -8,6 +8,7 @@ import { senhaValida } from "@/components/Senha";
 import { Usuarios } from "@/screens/Usuarios";
 import Troca from "@/app/(privado)/alterar-senha/page";
 import { usePathname } from "next/navigation";
+import { lerSuporte } from "@/lib/suporte.server";
 
 vi.mock("next/navigation", () => ({ usePathname: vi.fn() }));
 const admin = { id: "1", nome: "Admin teste", papel: "ADMIN", email: "a@example.invalid", ativo: true, precisaTrocarSenha: false } as const;
@@ -16,14 +17,14 @@ beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 const botao = (name: string) => screen.getByRole("button", { name });
-async function painel() {
+async function painel(cobranca = {}) {
   vi.mocked(usePathname).mockReturnValue("/admin/usuarios");
   const user = userEvent.setup();
   const enviar = vi.fn(async (_url: string, opcoes: RequestInit) => {
-    if (opcoes.method === "GET") return Response.json([admin, professor]);
+    if (opcoes.method === "GET") return Response.json([admin, { ...professor, ...cobranca }]);
     if (_url === "/api/admin/usuarios") return Response.json(professor, { status: 201 });
     return new Response(null, { status: 204 });
   });
@@ -133,7 +134,10 @@ it.each(["PROFESSOR", "ADMIN"] as const)("valida confirmação e libera %s após
 
 it("troca voluntária mantém a página e confirma o sucesso", async () => {
   const { user, enviar } = await painel();
-  await user.click(botao("Alterar senha"));
+  await user.click(botao("Configurações"));
+  expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+  expect(screen.queryByText("Suporte e contato")).toBeNull();
+  await user.click(screen.getByRole("menuitem", { name: "Alterar senha" }));
   const modal = within(screen.getByRole("dialog"));
   await user.type(modal.getByLabelText("Senha atual"), "anterior");
   await user.type(modal.getByLabelText("Nova senha"), "substituta");
@@ -152,7 +156,78 @@ it("exibe as rotas pedagógicas somente no cabeçalho do professor", () => {
   </AreaPrivada></ConfirmModalProvider>);
   expect(screen.getAllByRole("link").map(a => a.textContent?.trim())).toEqual(["Início", "Agenda", "Alunos"]);
   expect(screen.getByText("Docente")).toBeTruthy();
-  expect(botao("Alterar senha")).toBeTruthy();
+  expect(botao("Configurações e suporte").getAttribute("aria-expanded")).toBe("false");
+});
+
+function cabecalho() {
+  vi.mocked(usePathname).mockReturnValue("/agenda");
+  const user = userEvent.setup();
+  render(<ConfirmModalProvider><AreaPrivada conta={{ ...professor, precisaTrocarSenha: false }} suporte={lerSuporte()}>
+    <p>Conteúdo</p>
+  </AreaPrivada></ConfirmModalProvider>);
+  return { user, menu: botao("Configurações e suporte") };
+}
+
+it("fecha configurações com Escape e clique fora", async () => {
+  const { user, menu } = cabecalho();
+  await user.click(menu);
+  expect(menu.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getAllByRole("menuitem").map(item => item.textContent)).toEqual(["Alterar senha", "Suporte e contato"]);
+  await user.keyboard("{ArrowDown}");
+  expect(document.activeElement?.textContent).toBe("Suporte e contato");
+  await user.keyboard("{Escape}");
+  expect(document.activeElement).toBe(menu);
+  expect(screen.queryByRole("menu")).toBeNull();
+  await user.click(menu);
+  await user.click(screen.getByText("Conteúdo"));
+  expect(screen.queryByRole("menu")).toBeNull();
+});
+
+it("abre somente o modal escolhido e oferece contato com contexto do professor", async () => {
+  vi.stubEnv("SUPPORT_CONTACT_NAME", "Equipe de teste");
+  vi.stubEnv("SUPPORT_HOURS", "Dias úteis");
+  vi.stubEnv("SUPPORT_WHATSAPP", "5514999999999");
+  vi.stubEnv("SUPPORT_EMAIL", "ajuda@example.invalid");
+  const { user, menu } = cabecalho();
+  const copiar = vi.spyOn(navigator.clipboard, "writeText");
+  await user.click(menu);
+  await user.click(screen.getByRole("menuitem", { name: "Alterar senha" }));
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(within(screen.getByRole("dialog")).getByLabelText("Senha atual")).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(document.activeElement).toBe(menu);
+  await user.click(menu);
+  await user.click(screen.getByRole("menuitem", { name: "Suporte e contato" }));
+  expect(screen.queryByRole("menu")).toBeNull();
+  const modal = within(screen.getByRole("dialog"));
+  expect(modal.getByText("Equipe de teste")).toBeTruthy();
+  expect(modal.getByText("Atendimento: Dias úteis")).toBeTruthy();
+  expect(modal.getByText("+55 (14) 99999-9999")).toBeTruthy();
+  const link = modal.getByRole("link", { name: "Chamar no WhatsApp" }) as HTMLAnchorElement;
+  expect(link.target).toBe("_blank");
+  expect(link.rel).toBe("noopener noreferrer");
+  const url = new URL(link.href);
+  expect(url.origin + url.pathname).toBe("https://wa.me/5514999999999");
+  expect(url.searchParams.get("text")).toBe("Olá! Sou Docente (b@example.invalid) e preciso de ajuda no Teacher Hub (tela: /agenda).");
+  expect(modal.getByRole("link", { name: "Enviar e-mail" }).getAttribute("href"))
+    .toBe("mailto:ajuda@example.invalid?subject=Suporte%20Teacher%20Hub");
+  await user.click(botao("Copiar e-mail"));
+  expect(copiar).toHaveBeenCalledWith("ajuda@example.invalid");
+  expect(botao("Copiado!")).toBeTruthy();
+  expect(modal.getByRole("status").textContent).toContain("E-mail copiado.");
+});
+
+it.each(["", "invalido"])("omite links sem canais válidos (%s)", async valor => {
+  for (const chave of ["SUPPORT_CONTACT_NAME", "SUPPORT_HOURS"]) vi.stubEnv(chave, "");
+  vi.stubEnv("SUPPORT_WHATSAPP", valor);
+  vi.stubEnv("SUPPORT_EMAIL", valor);
+  const { user, menu } = cabecalho();
+  await user.click(menu);
+  await user.click(screen.getByRole("menuitem", { name: "Suporte e contato" }));
+  const modal = within(screen.getByRole("dialog"));
+  expect(modal.getByText("Suporte Teacher Hub")).toBeTruthy();
+  expect(modal.getByText(/ainda não estão disponíveis/)).toBeTruthy();
+  expect(modal.queryByRole("link")).toBeNull();
 });
 
 it("respeita o mínimo e o limite em bytes", () => {
@@ -161,6 +236,21 @@ it("respeita o mínimo e o limite em bytes", () => {
   expect(senhaValida("curta")).toBe(false);
   expect(senhaValida("á".repeat(36))).toBe(true);
   expect(senhaValida("á".repeat(37))).toBe(false);
+});
+
+it("permite cancelar a reversão e envia apenas o identificador confirmado", async () => {
+  const { user, enviar } = await painel({ pagamentoId: "pagamento-teste", vencimentoAnterior: null });
+  for (const acao of ["Cancelar", "Desfazer pagamento"]) {
+    await user.click(botao("Ações de Docente"));
+    await user.click(botao("Desfazer pagamento"));
+    expect(screen.getByText(/ficará sem vencimento/)).toBeTruthy();
+    expect(enviar).toHaveBeenCalledTimes(1);
+    await user.click(botao(acao));
+  }
+  expect(enviar).toHaveBeenCalledWith("/api/admin/usuarios/2/desfazer-pagamento", expect.objectContaining({
+    method: "POST", body: JSON.stringify({ pagamentoId: "pagamento-teste" }),
+  }));
+  expect(await screen.findByText("Pagamento desfeito.")).toBeTruthy();
 });
 
 it("filtra a cobrança, edita plano e confirma a data do pagamento", async () => {
@@ -174,6 +264,7 @@ it("filtra a cobrança, edita plano e confirma a data do pagamento", async () =>
   expect(JSON.parse(String(enviar.mock.calls[1][1].body))).toMatchObject({ plano: "FUNDADOR", valorMensal: 29.9 });
   await user.click(botao("Ações de Docente"));
   expect(botao("Editar assinatura")).toBeTruthy();
+  expect(screen.queryByText("Desfazer pagamento")).toBeNull();
   await user.click(botao("Registrar pagamento"));
   expect(screen.getByText(/28\/02\/2027/)).toBeTruthy();
   await user.click(botao("Confirmar pagamento"));

@@ -15,7 +15,7 @@ const agenda: Record<string, RegExp> = {
 };
 const contas: Record<string, RegExp> = {
   GET: /^(auth\/me|admin\/usuarios)$/,
-  POST: new RegExp(`^(auth/alterar-senha|admin/usuarios|admin/usuarios/${uuid}/(?:redefinir-senha|registrar-pagamento))$`),
+  POST: new RegExp(`^(auth/alterar-senha|admin/usuarios|admin/usuarios/${uuid}/(?:redefinir-senha|registrar-pagamento|desfazer-pagamento))$`),
   PATCH: new RegExp(`^admin/usuarios/${uuid}/(?:status|assinatura)$`),
 };
 const aluno = /^alunos\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;

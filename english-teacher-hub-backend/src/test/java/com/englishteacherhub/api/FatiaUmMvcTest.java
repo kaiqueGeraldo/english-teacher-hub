@@ -110,7 +110,7 @@ class FatiaUmMvcTest {
         var token = "Bearer " + jwt.emitir(docente, Papel.ADMIN);
         var resumo = new com.englishteacherhub.api.domain.professor.DadosConta.Resumo(
                 docente, "Teste", "teste@example.test", Papel.PROFESSOR, true, false, java.time.Instant.now(), 0,
-                com.englishteacherhub.api.domain.professor.Plano.PADRAO, new java.math.BigDecimal("39.90"), null, null, null);
+                com.englishteacherhub.api.domain.professor.Plano.PADRAO, new java.math.BigDecimal("39.90"), null, null, null, null, null);
         when(usuarios.listar(null, null, "")).thenReturn(java.util.List.of(resumo));
         mvc.perform(get("/admin/usuarios").header("Authorization", token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].situacaoCobranca").value("SEM_VENCIMENTO"))

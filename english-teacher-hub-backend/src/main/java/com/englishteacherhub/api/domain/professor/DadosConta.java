@@ -17,7 +17,7 @@ public final class DadosConta {
     public record Resumo(UUID id, String nome, String email, Papel papel, boolean ativo,
                          boolean precisaTrocarSenha, Instant criadoEm, long totalAlunos,
                          Plano plano, BigDecimal valorMensal, LocalDate proximoVencimento,
-                         Instant ultimoPagamentoEm, String observacaoCobranca) {
+                         Instant ultimoPagamentoEm, String observacaoCobranca, UUID pagamentoId, LocalDate vencimentoAnterior) {
         public Plano.Situacao getSituacaoCobranca() {
             return plano.situacao(proximoVencimento, Plano.hoje(Instant.now()));
         }
@@ -31,6 +31,8 @@ public final class DadosConta {
                              LocalDate proximoVencimento, @Size(max = 300) String observacaoCobranca) {}
 
     public record Pagamento(LocalDate proximoVencimento) {}
+
+    public record ReversaoPagamento(@NotNull UUID pagamentoId) {}
 
     public record Cadastro(@NotBlank @Size(max = 120) String nome,
                            @NotBlank @Email @Size(max = 254) String email,

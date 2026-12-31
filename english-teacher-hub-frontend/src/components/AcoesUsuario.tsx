@@ -4,10 +4,10 @@ import type { Usuario } from "@/services/usuarios";
 
 type Props = {
   usuario: Usuario; proprio: boolean; ocupado: boolean;
-  editar: () => void; pagar: () => void; redefinir: () => void; alternar: () => void;
+  editar: () => void; pagar: () => void; desfazer: () => void; redefinir: () => void; alternar: () => void;
 };
 
-export function AcoesUsuario({ usuario, proprio, ocupado, editar, pagar, redefinir, alternar }: Props) {
+export function AcoesUsuario({ usuario, proprio, ocupado, editar, pagar, desfazer, redefinir, alternar }: Props) {
   const [aberto, mostrar] = useState(false);
   const [acima, inverter] = useState(false);
   const grupo = useRef<HTMLDivElement>(null);
@@ -40,13 +40,15 @@ export function AcoesUsuario({ usuario, proprio, ocupado, editar, pagar, redefin
       <button ref={botao} className="neutro" aria-expanded={aberto} aria-controls={aberto ? id : undefined}
         aria-label={"Ações de " + usuario.nome} onClick={e => {
           const pos = e.currentTarget.getBoundingClientRect();
-          inverter(window.innerHeight - pos.bottom < 208 && pos.top > 208);
+          const altura = usuario.pagamentoId ? 260 : 208;
+          inverter(window.innerHeight - pos.bottom < altura && pos.top > altura);
           mostrar(!aberto);
         }}><Ellipsis aria-hidden /></button>
       {aberto && <div id={id} role="group" aria-label="Opções da conta" className={"menu-conta" + (acima ? " acima" : "")}>
         {professor && <>
           <button disabled={ocupado} onClick={() => fechar(editar)}>Editar assinatura</button>
           <button disabled={ocupado || usuario.plano === "ISENTO"} onClick={() => fechar(pagar)}>Registrar pagamento</button>
+          {usuario.pagamentoId && <button disabled={ocupado} onClick={() => fechar(desfazer)}>Desfazer pagamento</button>}
         </>}
         <button disabled={ocupado} onClick={() => fechar(redefinir)}>Redefinir senha</button>
         <hr />

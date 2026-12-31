@@ -32,6 +32,7 @@ it("recusa mutações autenticadas sem origem válida, inclusive logout", async 
     ["PATCH", `admin/usuarios/${id}/status`, PATCH], ["POST", `admin/usuarios/${id}/redefinir-senha`, POST],
     ["PATCH", "admin/usuarios/" + id + "/assinatura", PATCH],
     ["POST", "admin/usuarios/" + id + "/registrar-pagamento", POST],
+    ["POST", "admin/usuarios/" + id + "/desfazer-pagamento", POST],
     ["POST", "auth/logout", POST], ["POST", "recorrencias/lote", POST],
     ["POST", "alunos/" + id + "/documentos", POST],
     ["DELETE", "alunos/" + id + "/documentos/" + id, DELETE],
@@ -200,17 +201,19 @@ it.each(["http://api.example.org", "http://localhost:8080", "https://*.vercel.ap
 it("autoriza somente os métodos previstos para cobrança e encerramento", async () => {
   const enviar = vi.fn().mockImplementation(async () => new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", enviar);
-  for (const [method, rota, executar] of [
+  const rotas = [
     ["PATCH", "admin/usuarios/" + professor.id + "/assinatura", PATCH],
     ["POST", "admin/usuarios/" + professor.id + "/registrar-pagamento", POST],
+    ["POST", "admin/usuarios/" + professor.id + "/desfazer-pagamento", POST],
     ["POST", "recorrencias/" + professor.id + "/encerramento", POST],
-  ] as const) {
+  ] as const;
+  for (const [method, rota, executar] of rotas) {
     const headers = { origin, cookie: "eth_session=teste" };
     const url = origin + "/api/" + rota;
     expect((await executar(new NextRequest(url, { method, headers, body: "{}" }), ctx(rota))).status).toBe(204);
     expect((await GET(new NextRequest(url, { headers }), ctx(rota))).status).toBe(404);
   }
-  expect(enviar).toHaveBeenCalledTimes(3);
+  expect(enviar).toHaveBeenCalledTimes(rotas.length);
 });
 
 it("repassa o multipart intacto e transmite apenas os headers permitidos no download", async () => {

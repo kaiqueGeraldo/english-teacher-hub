@@ -33,7 +33,7 @@ Navegador → Next.js /api/* (BFF) → Spring Boot → PostgreSQL 17
 - **Acesso**. Contas novas e senhas redefinidas exigem troca em `/alterar-senha`. Até lá, só são permitidos consulta da identidade, troca e logout. A consulta da conta em cada requisição custa uma leitura e garante revogação imediata do acesso ao desativá-la. A reativação pode voltar a aceitar um JWT ainda válido.
 - **Frontend e BFF** em [Next.js 16 com App Router](english-teacher-hub-frontend/) e TypeScript. O BFF restringe rotas e métodos, valida a origem exata nas mutações e envia o JWT ao Spring como Bearer. O navegador recebe o JWT apenas no cookie `eth_session`, com `HttpOnly`, `SameSite=Lax`, `Path=/` e `Secure` em produção. A sessão dura 24 horas. Sair limpa o cookie, sem revogar tokens já emitidos.
 - **API** em [Java 21 e Spring Boot 4](english-teacher-hub-backend/). O servidor projeta as recorrências da semana e valida conflitos. As escritas usam lock pessimista na agenda e conferem a `revisao` dentro da transação. Isso serializa gravações, com trava independente para cada professor, e impede que uma tela desatualizada sobrescreva alterações.
-- **Persistência** com [Flyway V1–V9](english-teacher-hub-backend/src/main/resources/db/migration/) e Hibernate `ddl-auto: validate`. A extensão `btree_gist` permite restrições de exclusão por intervalo no PostgreSQL. O banco protege as sessões persistidas e a API também verifica as ocorrências projetadas.
+- **Persistência** com [Flyway V1–V10](english-teacher-hub-backend/src/main/resources/db/migration/) e Hibernate `ddl-auto: validate`. A extensão `btree_gist` permite restrições de exclusão por intervalo no PostgreSQL. O banco protege as sessões persistidas e a API também verifica as ocorrências projetadas.
 
 ## Execução local no Windows
 
@@ -73,7 +73,7 @@ Para encerrar, interrompa o Next com Ctrl+C e execute `docker compose down` no d
 
 ## Documentos do aluno na v2.1
 
-O professor acessa a aba **Documentos** no perfil do aluno, inclusive após inativação. Para excluir o cadastro definitivamente, remova os documentos primeiro. O ADMIN continua sem acesso aos arquivos. Em Usuários, a ação rápida abre a assinatura e o menu reúne pagamento, senha e status.
+O professor acessa a aba **Documentos** no perfil do aluno, inclusive após inativação. Para excluir o cadastro definitivamente, remova os documentos primeiro. O ADMIN continua sem acesso aos arquivos. Em Usuários, a ação rápida abre a assinatura e o menu reúne pagamento, senha e status. Para corrigir um lançamento, escolha **Desfazer pagamento** e confira o vencimento antes de confirmar. A ação restaura apenas o último registro feito a partir da V10 e fica indisponível após salvar a assinatura. Não há movimentação de dinheiro.
 
 Antes do deploy na Railway, defina `STORAGE_PROVIDER=s3` no serviço da API. Crie um bucket privado separado do backup e credenciais de leitura e escrita limitadas a esse bucket. Configure `STORAGE_S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com` sem o nome do bucket, `STORAGE_S3_BUCKET`, `STORAGE_S3_ACCESS_KEY`, `STORAGE_S3_SECRET_KEY` e `STORAGE_S3_REGION=auto`. Mantenha as credenciais exclusivamente no backend. A cópia diária do PostgreSQL cobre os metadados. Planeje cópia e restauração separadas dos objetos.
 
@@ -150,7 +150,7 @@ Para incluir a regressão de cancelamento e nova reserva, execute `npm run test:
 
 O [workflow](.github/workflows/ci.yml) verifica os dois diretórios de aplicação. Pull requests executam apenas CI. Um push na `main` publica somente os módulos alterados após aprovação de toda a CI selecionada. Mudanças restritas à raiz, documentação ou `.github/` não disparam publicação. Em **Actions → CI/CD → Run workflow**, escolha `main` e marque `deploy_backend`, `deploy_frontend` ou ambos. Outras referências executam apenas a CI selecionada. Sem seleção, nenhum módulo é testado ou publicado.
 
-A CI da API usa Temurin 21, Maven e Testcontainers PostgreSQL 17. A da interface usa Node 24, instalação pelo lockfile, lint, tipos, testes e build. O [teste integrado](.github/integracao.sh) roda uma vez por execução com módulos selecionados, mesmo que precise compilar o outro módulo. Ele verifica V1–V9 no banco, reinício, carga fictícia e Playwright.
+A CI da API usa Temurin 21, Maven e Testcontainers PostgreSQL 17. A da interface usa Node 24, instalação pelo lockfile, lint, tipos, testes e build. O [teste integrado](.github/integracao.sh) roda uma vez por execução com módulos selecionados, mesmo que precise compilar o outro módulo. Ele verifica V1–V10 no banco, reinício, carga fictícia e Playwright.
 
 Só módulos fora do escopo admitem jobs `skipped`. Quando ambos são selecionados, a Vercel aguarda a CI dos dois módulos e o [deploy da Railway](https://docs.railway.com/cli/up). A CLI deve sair com código zero e emitir `{"status":"success"}` como último evento do próprio deploy após a verificação de prontidão. Ao atualizar a CLI, confira esse formato. Se a Vercel falhar, a nova API continua ativa. Mantenha compatibilidade com a interface anterior e repita apenas o frontend depois da correção.
 
@@ -194,6 +194,10 @@ A JVM lê `JAVA_TOOL_OPTIONS` automaticamente e o entrypoint atual também expan
 | --- | --- |
 | `API_BASE_URL` | Origem HTTPS pública da API, sem `/api`, por exemplo `https://meu-servico.up.railway.app` |
 | `APP_ORIGIN` | Origem HTTPS exata do navegador, por exemplo `https://aulas.example.org`, sem caminho ou curinga |
+| `SUPPORT_CONTACT_NAME` | Opcional. Nome exibido no contato. Padrão `Suporte Teacher Hub` |
+| `SUPPORT_WHATSAPP` | Opcional. Somente dígitos com DDI e código de área, por exemplo `12025550123` |
+| `SUPPORT_EMAIL` | Opcional. Endereço de suporte, por exemplo `suporte@example.org` |
+| `SUPPORT_HOURS` | Opcional. Horário de atendimento, por exemplo `Seg a Sex, 09h às 18h (Brasília)` |
 
 Redirecione aliases para a origem canônica. Mantenha essas variáveis sem `NEXT_PUBLIC_` e as credenciais da API fora da Vercel. Após mudanças, publique o frontend novamente.
 
@@ -203,7 +207,7 @@ Redirecione aliases para a origem canônica. Mantenha essas variáveis sem `NEXT
 
 1. Provisione o banco na Railway. Confira a versão principal 17 com `SHOW server_version;` e permita a criação de `btree_gist` pela V2 ou instale a extensão previamente.
 2. Crie um serviço vazio para a API no mesmo ambiente, configure as variáveis acima e gere o domínio HTTPS. O [railway.toml](english-teacher-hub-backend/railway.toml) seleciona o Dockerfile, aguarda até 180 segundos por `GET /health` e define reinício `ON_FAILURE`. O endpoint retorna 503 até o Spring aceitar tráfego e 200 quando pronto.
-3. Crie o projeto Vercel com preset Next.js e Node 24. Configure o domínio canônico e as duas variáveis de Production. O workflow executa `vercel pull`, `vercel build` e `vercel deploy --prebuilt` em produção.
+3. Crie o projeto Vercel com preset Next.js e Node 24. Configure o domínio canônico e as duas variáveis obrigatórias de Production. O workflow executa `vercel pull`, `vercel build` e `vercel deploy --prebuilt` em produção.
 4. Confira os cinco secrets do ambiente `Production` no GitHub. Se ainda não houve publicação, abra **Actions → CI/CD → Run workflow** na `main` e marque `deploy_backend` e `deploy_frontend`. Confira o sucesso da API e, em seguida, da interface.
 5. Entre em `/login`, troque a senha temporária e confira `/admin/usuarios`. Remova `PROFESSOR_EMAIL` e `PROFESSOR_PASSWORD` do serviço, aplique a alteração e confirme o login com a nova senha. O bootstrap preserva nome, senha e status de contas existentes. Na atualização da v1, a V7 conserva a conta legada como PROFESSOR. Crie um professor pelo painel se necessário.
 

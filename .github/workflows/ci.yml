@@ -63,11 +63,11 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Flyway V1–V9 e Testcontainers PostgreSQL 17
+      - name: Flyway V1–V10 e Testcontainers PostgreSQL 17
         working-directory: english-teacher-hub-backend
         run: |
-          versions=$(find src/main/resources/db/migration -name 'V*.sql' -printf '%f\n' | cut -d_ -f1 | sort | paste -sd,)
-          test "$versions" = V1,V2,V3,V4,V5,V6,V7,V8,V9
+          versions=$(find src/main/resources/db/migration -name 'V*.sql' -printf '%f\n' | cut -d_ -f1 | sort -V | paste -sd,)
+          test "$versions" = V1,V2,V3,V4,V5,V6,V7,V8,V9,V10
           chmod +x mvnw
           ./mvnw --batch-mode --no-transfer-progress verify
       - uses: actions/setup-node@v4

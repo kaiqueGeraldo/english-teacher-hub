@@ -5,15 +5,16 @@ import { useConta } from "@/components/AreaPrivada";
 import { useConfirm } from "@/components/ConfirmModalProvider";
 import { AcoesUsuario } from "@/components/AcoesUsuario";
 import { AcessoUsuario } from "@/components/AcessoUsuario";
-import { alterarStatus, listarUsuarios, type Usuario } from "@/services/usuarios";
+import { alterarStatus, desfazerPagamento, listarUsuarios, registrarPagamento, situacoes, type Usuario } from "@/services/usuarios";
 import { Cobranca, EditarAssinatura, ResumoCobranca } from "@/components/Assinatura";
-import { registrarPagamento, situacoes } from "@/services/usuarios";
 import { brasileira } from "@/lib/datas";
-import { mensagem } from "@/services/api";
+import { ErroApi, mensagem } from "@/services/api";
+import { useToast } from "@/components/Toast";
 
 export function Usuarios() {
   const conta = useConta();
   const confirmar = useConfirm();
+  const { toast, anunciar } = useToast();
   const [lista, definir] = useState<Usuario[]>();
   const [versao, atualizar] = useState(0);
   const [erro, informar] = useState("");
@@ -77,6 +78,29 @@ export function Usuarios() {
     }
   }
 
+  async function desfazer(u: Usuario) {
+    if (ocupado || !u.pagamentoId) return;
+    const efeito = u.vencimentoAnterior
+      ? "O vencimento voltará para " + brasileira(u.vencimentoAnterior) + "."
+      : "A assinatura ficará sem vencimento.";
+    if (!await confirmar({
+      title: "Desfazer último pagamento?",
+      description: `${u.nome} (${u.email}). ${efeito} Isso corrige apenas o registro, sem devolver dinheiro.`,
+      confirmLabel: "Desfazer pagamento", variant: "danger",
+    })) return;
+    ocupar(true);
+    try {
+      await desfazerPagamento(u.id, u.pagamentoId);
+      recarregar();
+      anunciar("Pagamento desfeito.");
+    } catch (e) {
+      if (e instanceof ErroApi && e.codigo === "PAGAMENTO_DESATUALIZADO") recarregar();
+      informar(mensagem(e));
+    } finally {
+      ocupar(false);
+    }
+  }
+
   function fechar(salvo: boolean) {
     abrir(undefined);
     if (!salvo) return;
@@ -90,6 +114,7 @@ export function Usuarios() {
     && (u.nome.toLowerCase().includes(termo) || u.email.toLowerCase().includes(termo)));
 
   return <section className="editor">
+    {toast}
     <div className="acoes justify-between">
       <h1>Usuários</h1>
       <button className="primario" onClick={() => abrir("novo")}>+ Novo usuário</button>
@@ -129,7 +154,8 @@ export function Usuarios() {
         <div className="estado-conta"><span className={"status " + (u.ativo ? "ATIVO" : "INATIVO")}>{u.ativo ? "Ativo" : "Inativo"}</span>
           {u.precisaTrocarSenha && <p className="text-sm text-amber-800 mt-1">Troca pendente</p>}</div>
         <AcoesUsuario usuario={u} proprio={u.id === conta.id} ocupado={ocupado}
-          editar={() => editar(u)} pagar={() => pagar(u)} redefinir={() => abrir(u)} alternar={() => alternar(u)} />
+          editar={() => editar(u)} pagar={() => pagar(u)} desfazer={() => desfazer(u)}
+          redefinir={() => abrir(u)} alternar={() => alternar(u)} />
       </article>)}
     </div>
     {assinatura && <EditarAssinatura usuario={assinatura} fechar={salvo => {

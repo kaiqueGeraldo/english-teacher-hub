@@ -51,10 +51,20 @@ public class Professor {
     @Column(name = "ultimo_pagamento_em")
     private Instant ultimoPagamentoEm;
 
+    @Column(name = "pagamento_id")
+    private UUID pagamentoId;
+
+    @Column(name = "vencimento_anterior")
+    private LocalDate vencimentoAnterior;
+
+    @Column(name = "pagamento_anterior_em")
+    private Instant pagamentoAnteriorEm;
+
     @Column(name = "observacao_cobranca", length = 300)
     private String observacaoCobranca;
 
     public void assinar(Plano plano, BigDecimal valor, LocalDate vencimento, String observacao) {
+        limparReversao();
         this.plano = papel == Papel.ADMIN ? Plano.ISENTO : plano;
         valorMensal = this.plano.valor(valor);
         proximoVencimento = this.plano == Plano.ISENTO ? null : vencimento;
@@ -63,8 +73,26 @@ public class Professor {
     }
 
     public void registrarPagamento(LocalDate vencimento, Instant agora) {
+        pagamentoId = UUID.randomUUID();
+        vencimentoAnterior = proximoVencimento;
+        pagamentoAnteriorEm = ultimoPagamentoEm;
         ultimoPagamentoEm = atualizadoEm = agora;
         proximoVencimento = vencimento != null ? vencimento : Plano.avancar(proximoVencimento, Plano.hoje(agora));
+    }
+
+    public boolean desfazerPagamento(UUID esperado) {
+        if (pagamentoId == null || !pagamentoId.equals(esperado)) return false;
+        proximoVencimento = vencimentoAnterior;
+        ultimoPagamentoEm = pagamentoAnteriorEm;
+        atualizadoEm = Instant.now();
+        limparReversao();
+        return true;
+    }
+
+    private void limparReversao() {
+        pagamentoId = null;
+        vencimentoAnterior = null;
+        pagamentoAnteriorEm = null;
     }
 
     public Professor(String nome, String email, String hash, Papel papel) {

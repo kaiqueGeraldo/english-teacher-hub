@@ -29,6 +29,9 @@ Conta ausente ou inativa recebe 401. Com troca pendente, somente GET /auth/me, P
 
 | PATCH /admin/usuarios/{id}/assinatura | plano e valorMensal obrigatórios, proximoVencimento e observacaoCobranca opcionais (ausência limpa). Só para professor, 204 |
 | POST /admin/usuarios/{id}/registrar-pagamento | Corpo opcional com proximoVencimento. Só para professor, 204 |
+| POST /admin/usuarios/{id}/desfazer-pagamento | ADMIN envia pagamentoId (UUID obrigatório) da listagem. Restaura o vencimento e o instante do pagamento anteriores, inclusive nulos. 204, 404 para alvo administrativo ou inexistente, 409 PAGAMENTO_DESATUALIZADO se indisponível ou divergente |
+
+A listagem inclui pagamentoId e vencimentoAnterior. Só há uma reversão disponível por professor. Cada novo pagamento substitui a anterior. Desfazer ou salvar a assinatura limpa ambos os campos. Pagamentos anteriores à V10 não têm pagamentoId e não admitem reversão. A operação corrige o registro interno sem movimentar dinheiro.
 
 Somente ADMIN acessa cobrança. POST de professor aceita os mesmos campos da assinatura, todos opcionais. plano padrão PADRAO (39,90), FUNDADOR (29,90) ou ISENTO (zero). Valor não negativo com até oito inteiros e duas casas. ADMIN é isento. ISENTO zera valor e vencimento. Registrar pagamento de isento retorna 409 ISENTO. As duas novas mutações retornam 404 para conta administrativa. Observação até 300 caracteres. GET retorna também esses campos, ultimoPagamentoEm (instante), situacaoCobranca (ISENTO, SEM_VENCIMENTO, EM_ATRASO, VENCE_EM_BREVE de hoje até cinco dias inclusive, EM_DIA) e vencimentoSugerido. Pagamento grava o instante atual e usa a data informada ou a sugestão de um mês civil após o maior entre hoje em São Paulo e o vencimento existente. A cobrança nunca muda o acesso.
 

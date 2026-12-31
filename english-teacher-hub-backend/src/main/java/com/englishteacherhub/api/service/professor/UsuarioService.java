@@ -66,6 +66,12 @@ public class UsuarioService {
         conta.registrarPagamento(dados == null ? null : dados.proximoVencimento(), java.time.Instant.now());
     }
 
+    public void desfazerPagamento(UUID id, ReversaoPagamento dados) {
+        if (!professor(id).desfazerPagamento(dados.pagamentoId()))
+            throw new ErroApi(CONFLICT, "PAGAMENTO_DESATUALIZADO",
+                    "O pagamento mudou ou já foi desfeito. Confira a assinatura atual.");
+    }
+
     public void status(UUID id, boolean ativo) {
         var autor = ContaAtual.identidade().id();
         var admins = contas.administradoresAtivos();

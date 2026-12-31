@@ -40,6 +40,12 @@ public class UsuarioController {
         usuarios.pagar(id, dados);
     }
 
+    @PostMapping("/{id}/desfazer-pagamento")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void desfazerPagamento(@PathVariable UUID id, @Valid @RequestBody ReversaoPagamento dados) {
+        usuarios.desfazerPagamento(id, dados);
+    }
+
     @PatchMapping("/{id}/status")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void status(@PathVariable UUID id, @Valid @RequestBody Status dados) {

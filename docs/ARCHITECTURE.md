@@ -23,6 +23,10 @@ O [GitHub Actions](../.github/workflows/ci.yml) seleciona os módulos por caminh
 
 A fila compartilhada reduz o paralelismo para evitar publicações simultâneas. Uma falha da Vercel mantém a nova API ativa. Preserve compatibilidade com a interface anterior durante a transição. Consulte o [procedimento de publicação](../README.md#primeiro-deploy) para variáveis, secrets e primeiro acesso.
 
+## Reversão de pagamento na V10
+
+Na mesma transação e sob a trava da conta, cada registro guarda na linha do professor o vencimento e o instante do pagamento anteriores e gera um UUID para a reversão. A comparação desse UUID evita que uma confirmação antiga desfaça um pagamento mais recente. A listagem projeta o identificador e o vencimento sem consultas adicionais. O armazenamento é constante por professor e limita a reversão ao último lançamento.
+
 ## Documentos na V9
 
 A FK composta (professor_id, aluno_id) impede vínculos entre titulares. A API guarda metadados via JDBC na mesma transação Spring usada pela trava JPA. A consulta de cota agrega em O(n) os n documentos do professor. A listagem usa o índice por titular, aluno e data, sem chamadas ao storage por item. O BFF transmite o multipart e a resposta binária. O navegador não recebe a chave do objeto.

@@ -11,6 +11,7 @@ export const situacoes = {
 };
 export type Usuario = Identidade & Assinatura & {
   ultimoPagamentoEm: string | null; vencimentoSugerido: string; situacaoCobranca: keyof typeof situacoes;
+  pagamentoId: string | null; vencimentoAnterior: string | null;
   ativo: boolean; criadoEm: string; totalAlunos: number;
 };
 type Cadastro = Partial<Assinatura> & { nome: string; email: string; papel: Papel; senhaTemporaria: string };
@@ -26,3 +27,5 @@ export const salvarAssinatura = (id: string, dados: Assinatura) =>
   api<void>(rota + "/" + id + "/assinatura", "PATCH", dados);
 export const registrarPagamento = (id: string, proximoVencimento?: string) =>
   api<void>(rota + "/" + id + "/registrar-pagamento", "POST", { proximoVencimento });
+export const desfazerPagamento = (id: string, pagamentoId: string) =>
+  api<void>(rota + "/" + id + "/desfazer-pagamento", "POST", { pagamentoId });

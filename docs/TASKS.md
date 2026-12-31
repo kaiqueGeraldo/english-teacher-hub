@@ -1,5 +1,11 @@
 # Teacher Hub · Entregas e verificações
 
+## Cabeçalho, suporte e correção de pagamentos · validação local
+
+- A engrenagem reúne senha e suporte. Apenas professores com a troca obrigatória concluída recebem os contatos do servidor. Chrome em desktop e 375 px com API real validou os dois papéis, foco, troca de senha, cópia e links sem envio externo. A ausência de canais também foi testada.
+- V10 mantém uma reversão por professor. Pagamentos antigos não ganham dados retroativos. Salvar a assinatura invalida a reversão. ADMIN confirma o vencimento a restaurar antes de desfazer.
+- JDK 21 e PostgreSQL 17 via Testcontainers passaram em 101 testes, incluindo banco vazio, atualização V9 para V10, papéis, repetição e confirmação desatualizada. Playwright passou no cenário de cobrança em desktop e 375 px contra a API e o banco isolados, incluindo recarga após desfazer. Sem publicação.
+
 ## Alertas do backup · 31/12/2026
 
 O Healthchecks.io monitora o cron das 06h UTC com tolerância de 30 minutos. O Gmail recebeu dois alertas DOWN e duas recuperações UP. A ausência foi simulada com prazo reduzido. A falha explícita foi testada em Docker sem credenciais do banco ou do R2, com saída 1. Após configurar o horário definitivo, a execução manual na Railway registrou `backup_ok`, download, descriptografia, leitura com pg_restore e `monitor_ok signal=success`. A próxima execução automática ainda não foi observada.

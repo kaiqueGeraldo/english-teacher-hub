@@ -142,6 +142,12 @@ class MultiTenantIntegracaoTest {
         assertEquals(1, config.target("7").load().migrate().migrationsExecuted);
         assertEquals(1, config.target("8").load().migrate().migrationsExecuted);
         assertEquals(1, config.target("9").load().migrate().migrationsExecuted);
+        jdbc.update("update legado.professor set ultimo_pagamento_em = now(), proximo_vencimento = '2030-01-31'");
+        assertEquals(1, config.target("10").load().migrate().migrationsExecuted);
+        assertTrue(jdbc.queryForObject("""
+                select pagamento_id is null and ultimo_pagamento_em is not null and proximo_vencimento = '2030-01-31'
+                from legado.professor
+                """, Boolean.class));
         assertEquals("PADRAO", jdbc.queryForObject("select plano from legado.professor", String.class));
         assertEquals(37L, jdbc.queryForObject("""
                 select a.revisao from legado.professor p
@@ -187,7 +193,7 @@ class MultiTenantIntegracaoTest {
         var lista = chamar(admin, get("/admin/usuarios?papel=PROFESSOR&ativo=true&busca=CICLO"), 200);
         assertEquals(1, lista.size());
         assertEquals(1, lista.get(0).get("totalAlunos").asLong());
-        assertEquals(15, lista.get(0).size());
+        assertEquals(17, lista.get(0).size());
         assertEquals("PADRAO", lista.get(0).get("plano").asString());
         assertEquals("SEM_VENCIMENTO", lista.get(0).get("situacaoCobranca").asString());
         assertFalse(conta.has("plano"));
@@ -199,6 +205,31 @@ class MultiTenantIntegracaoTest {
         assertEquals("2035-02-28", pago.get("proximoVencimento").asString());
         assertFalse(pago.get("ultimoPagamentoEm").isNull());
         assertEquals("FUNDADOR", pago.get("plano").asString());
+        var desfazer = rota + "/desfazer-pagamento";
+        var primeiro = pago.get("pagamentoId").asString();
+        assertEquals("2020-01-31", pago.get("vencimentoAnterior").asString());
+        chamar(token, post(desfazer), 403, "pagamentoId", primeiro);
+        chamar(admin, post("/admin/usuarios/" + id + "/desfazer-pagamento"), 404, "pagamentoId", primeiro);
+        chamar(admin, post(desfazer), 400, "pagamentoId", null);
+        chamar(admin, post(desfazer), 204, "pagamentoId", primeiro);
+        chamar(admin, post(desfazer), 409, "pagamentoId", primeiro);
+        var restaurado = chamar(admin, get("/admin/usuarios?busca=CICLO"), 200).get(0);
+        assertTrue(restaurado.get("ultimoPagamentoEm").isNull());
+        assertEquals("2020-01-31", restaurado.get("proximoVencimento").asString());
+        chamar(admin, post(rota + "/registrar-pagamento"), 204);
+        var anterior = chamar(admin, get("/admin/usuarios?busca=CICLO"), 200).get(0);
+        chamar(gestor, post(rota + "/registrar-pagamento"), 204);
+        chamar(admin, post(desfazer), 409, "pagamentoId", anterior.get("pagamentoId").asString());
+        var atual = chamar(admin, get("/admin/usuarios?busca=CICLO"), 200).get(0);
+        chamar(admin, post(desfazer), 204, "pagamentoId", atual.get("pagamentoId").asString());
+        var finalizado = chamar(admin, get("/admin/usuarios?busca=CICLO"), 200).get(0);
+        assertEquals(anterior.get("ultimoPagamentoEm"), finalizado.get("ultimoPagamentoEm"));
+        assertEquals(anterior.get("proximoVencimento"), finalizado.get("proximoVencimento"));
+        assertTrue(finalizado.get("pagamentoId").isNull());
+        chamar(admin, post(rota + "/registrar-pagamento"), 204);
+        var ultimo = chamar(admin, get("/admin/usuarios?busca=CICLO"), 200).get(0);
+        chamar(gestor, patch(rota + "/assinatura"), 204, "plano", "ISENTO", "valorMensal", 0);
+        chamar(admin, post(desfazer), 409, "pagamentoId", ultimo.get("pagamentoId").asString());
         assertFalse(chamar(token, get("/auth/me"), 200).has("valorMensal"));
         assertFalse(lista.toString().contains("senhaHash"));
         chamar(admin, post("/admin/usuarios"), 409, "nome", "Duplicado", "email", "CICLO@example.test",
