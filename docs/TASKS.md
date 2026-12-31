@@ -1,5 +1,13 @@
 # Teacher Hub · Entregas e verificações
 
+## Backup na Railway · 31/12/2026
+
+O serviço postgres-backup-r2 foi publicado com o CLI a partir de ops/backup. Cron diário às 06h UTC, 1 vCPU, 500 MB de memória, sem volume e sem reinício automático. PostgreSQL e cron sem proxy TCP público. O workflow Backup PostgreSQL foi desativado pelo painel do GitHub após o teste, preservando CI/CD, histórico e Secrets. O YAML do backup legado mantém apenas workflow_dispatch para evitar duplicar o cron caso seja reativado.
+
+- Docker local sem rede externa, PostgreSQL 17 descartável e armazenamento simulado. Uma restauração recriou a tabela de teste e o registro esperado. A cópia adulterada foi recusada.
+- Execução manual em produção às 06h09 UTC após correção da frase de criptografia. O log confirmou 42.715 bytes enviados ao R2, leitura do objeto, integridade, descriptografia e processamento por pg_restore. Não houve importação dos dados reais em outro banco. A primeira execução pelo agendamento diário ainda não foi observada.
+- [Procedimento de recuperação](../README.md#backup-diário-e-restauração). Retenção no R2, alertas e cópias dos arquivos dos alunos são independentes deste cron.
+
 ## v2.1 · Parte 2 · Implementação local
 
 - V9 cria aluno_documento com FK composta por titular e aluno. V1–V8 preservadas. CI e integração exigem nove migrations. Upload com cotas, validação de assinatura, compensação, listagem, download privado e exclusão. Inativação preserva os arquivos. Exclusão permanente do aluno exige removê-los antes.

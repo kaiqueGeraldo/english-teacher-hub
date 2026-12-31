@@ -219,13 +219,39 @@ Redirecione aliases para a origem canônica. Mantenha essas variáveis sem `NEXT
 
 ## Backup diário e restauração
 
-O [workflow de backup](.github/workflows/backup-postgres.yml) roda na main às 06h UTC (03h em Brasília) ou manualmente em Actions → Backup PostgreSQL → Run workflow. No ambiente Production, configure os secrets abaixo. Restrições de aprovação do ambiente também se aplicam ao agendamento.
+O serviço Railway `postgres-backup-r2` executa [ops/backup](ops/backup/) às 06h UTC (03h em São Paulo) com cron `0 6 * * *`, reinício `NEVER` e sem volume permanente. Para publicar uma atualização, use `railway up ./ops/backup --path-as-root` indicando explicitamente projeto, ambiente e serviço do cron com `-p`, `-e` e `-s`. Use **Run now** para testar e confira a saída do processo. Mantenha o PostgreSQL sem proxy público.
 
-- `PROD_DATABASE_URL` deve ser uma URL PostgreSQL acessível ao runner, com usuário de leitura que possa exportar o banco inteiro. O endereço privado da Railway exige conectividade privada. Use transporte protegido.
-- `BACKUP_ENCRYPTION_PASSPHRASE` deve ser uma frase secreta longa, aleatória, de uma linha. Guarde uma cópia em cofre separado e preserve versões antigas até expirar o último backup correspondente.
-- Para a cópia adicional, configure juntos `R2_BUCKET_NAME`, `R2_ENDPOINT` (HTTPS), `R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY`. Com qualquer um ausente, apenas o Artifact será criado. Configure a retenção do bucket separadamente.
+O cron em produção usa as seguintes variáveis.
 
-O Artifact contém apenas o dump criptografado e expira em 30 dias. Após configurar, dispare uma execução manual e ensaie a recuperação. Baixe o Artifact de uma execução confiável e extraia o ZIP em diretório privado. AES-CBC não autentica o arquivo. Confira a procedência e o digest do Artifact antes de restaurar.
+- `DATABASE_URL` por referência privada `${{Postgres.DATABASE_URL}}`. A conexão exige TLS e hostname interno da Railway.
+- `R2_ENDPOINT` da conta Cloudflare, `R2_BUCKET_NAME=teacher-hub-backups`, `R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY` com leitura e escrita restritas ao bucket de backups.
+- `BACKUP_ENCRYPTION_PASSPHRASE` em uma única linha, mínimo de 20 bytes. Use pelo menos 32 caracteres aleatórios e guarde uma cópia em cofre independente. Preserve as frases antigas até expirarem as cópias correspondentes.
+
+O cron usa pg_dump 17 em formato custom, criptografa com GnuPG AES-256 e envia apenas `teacher-hub/AAAA/MM/DD/HHMMSSZ-<id>.dump.gpg`. Baixa o objeto, compara SHA-256, descriptografa, compara o dump e percorre o arquivo com pg_restore. Sucesso exige saída zero e `backup_ok`. Em caso de `backup_error`, confira a etapa e repita após corrigir. Monitore também a ausência de cópias diárias e configure retenção no bucket. Este processo cobre o banco, inclusive metadados, e não copia os documentos dos alunos.
+
+### Restaurar um .dump.gpg
+
+Baixe o objeto em uma máquina confiável. Use uma base PostgreSQL 17 vazia e isolada para o ensaio, com as credenciais configuradas via serviço libpq e arquivo de senha protegido. O exemplo usa Bash e o serviço local `teacher_hub_restore`. Informe a frase apenas no prompt do GnuPG.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  dir=$(mktemp -d)
+  trap 'rm -f -- "$dir/db.dump" && rmdir -- "$dir"' EXIT
+  gpg --output "$dir/db.dump" --decrypt ./backup.dump.gpg
+  pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \
+    --dbname="service=teacher_hub_restore" "$dir/db.dump"
+  psql "service=teacher_hub_restore" -X -v ON_ERROR_STOP=1 \
+    -c 'SELECT version, success FROM flyway_schema_history ORDER BY installed_rank'
+)
+```
+
+Valide contagens e isolamento de titulares antes de usar a base restaurada. Não faça restaurações de teste sobre produção.
+
+### Workflow anterior e arquivos .dump.enc
+
+O [workflow anterior](.github/workflows/backup-postgres.yml) foi desativado no GitHub Actions. O YAML mantém apenas o disparo manual para eventual reativação. Os Secrets e o histórico foram preservados. As instruções abaixo se aplicam apenas a eventuais cópias antigas em formato OpenSSL .dump.enc. Se a cópia veio de um Artifact, extraia o ZIP em diretório privado. AES-CBC não autentica o arquivo. Confira a procedência e o digest do Artifact antes de restaurar.
 
 Em Bash com OpenSSL e cliente PostgreSQL 17, entre nesse diretório. Use como destino um **banco vazio e isolado**, com permissão para instalar btree_gist. O bloco solicita os segredos sem eco e remove o dump em claro ao sair.
 

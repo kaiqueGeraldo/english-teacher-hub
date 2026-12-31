@@ -1,8 +1,7 @@
 name: Backup PostgreSQL
 
 on:
-  schedule:
-    - cron: '0 6 * * *'
+  # Legado desativado no GitHub. O cron diário roda no serviço postgres-backup-r2 da Railway.
   workflow_dispatch:
 
 permissions: {}
