@@ -11,7 +11,7 @@ import { usePathname } from "next/navigation";
 
 vi.mock("next/navigation", () => ({ usePathname: vi.fn() }));
 const admin = { id: "1", nome: "Admin teste", papel: "ADMIN", email: "a@example.invalid", ativo: true, precisaTrocarSenha: false } as const;
-const professor = { id: "2", nome: "Docente", papel: "PROFESSOR", email: "b@example.invalid", ativo: true, precisaTrocarSenha: true, totalAlunos: 3 } as const;
+const professor = { id: "2", nome: "Docente", papel: "PROFESSOR", email: "b@example.invalid", ativo: true, precisaTrocarSenha: true, totalAlunos: 3, plano: "PADRAO", valorMensal: 39.9, situacaoCobranca: "EM_ATRASO", vencimentoSugerido: "2027-02-28" } as const;
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
@@ -68,7 +68,8 @@ it.each([true, false])("gera e copia acesso apenas no modal, criação %s", asyn
   await user.click(modal.getByText(novo ? "Criar usuário" : "Redefinir senha", { selector: "button" }));
   expect(enviar.mock.calls[1][0]).toBe("/api/admin/usuarios" + (novo ? "" : "/2/redefinir-senha"));
   expect(JSON.parse(String(enviar.mock.calls[1][1].body))).toEqual(novo
-    ? { nome: professor.nome, email: professor.email, papel: "PROFESSOR", senhaTemporaria } : { senhaTemporaria });
+    ? { nome: professor.nome, email: professor.email, papel: "PROFESSOR", senhaTemporaria, plano: "PADRAO", valorMensal: 39.9,
+      observacaoCobranca: null, proximoVencimento: null } : { senhaTemporaria });
   await user.click(botao("Copiar acesso"));
   expect(copiar.mock.calls[0][0]).toContain(professor.email);
   expect(copiar.mock.calls[0][0]).toContain(senhaTemporaria);
@@ -147,4 +148,20 @@ it("respeita o mínimo e o limite em bytes", () => {
   expect(senhaValida("curta")).toBe(false);
   expect(senhaValida("á".repeat(36))).toBe(true);
   expect(senhaValida("á".repeat(37))).toBe(false);
+});
+
+it("filtra a cobrança, edita plano e confirma a data do pagamento", async () => {
+  const { user, enviar } = await painel();
+  await user.selectOptions(screen.getByLabelText("Cobrança"), "EM_ATRASO");
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  await user.click(botao("Assinatura"));
+  await user.selectOptions(screen.getByLabelText("Plano"), "FUNDADOR");
+  await user.click(botao("Salvar assinatura"));
+  expect(enviar.mock.calls[1][0]).toBe("/api/admin/usuarios/2/assinatura");
+  expect(JSON.parse(String(enviar.mock.calls[1][1].body))).toMatchObject({ plano: "FUNDADOR", valorMensal: 29.9 });
+  await user.click(botao("Registrar pagamento"));
+  expect(screen.getByText(/28\/02\/2027/)).toBeTruthy();
+  await user.click(botao("Confirmar pagamento"));
+  expect(enviar.mock.calls.some(([url, op]) => url.endsWith("/registrar-pagamento") &&
+    op.method === "POST" && JSON.parse(String(op.body)).proximoVencimento === "2027-02-28")).toBe(true);
 });

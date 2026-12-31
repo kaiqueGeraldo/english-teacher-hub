@@ -4,6 +4,11 @@ export type Status = keyof typeof situacoes;
 
 
 export type DadosAluno = {
+  menorDeIdade?: boolean;
+  responsavelNome?: string | null;
+  responsavelParentesco?: string | null;
+  responsavelWhatsapp?: string | null;
+  responsavelEmail?: string | null;
   nome: string;
   email: string | null;
   whatsapp: string | null;

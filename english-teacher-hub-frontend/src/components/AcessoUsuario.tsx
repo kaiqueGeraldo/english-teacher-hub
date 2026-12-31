@@ -5,6 +5,7 @@ import { useSaida } from "@/hooks/useSaida";
 import { mensagem } from "@/services/api";
 import { criarUsuario, redefinirSenha, type Usuario } from "@/services/usuarios";
 import type { Papel } from "@/lib/sessao";
+import { CamposAssinatura, lerAssinatura } from "./Assinatura";
 import { Modal } from "./Modal";
 import { CampoSenha, politica, senhaValida } from "./Senha";
 
@@ -17,6 +18,7 @@ function gerarSenha() {
 type Props = { usuario?: Usuario; fechar: (salvo: boolean) => void };
 
 export function AcessoUsuario({ usuario, fechar }: Props) {
+  const [papel, selecionar] = useState<Papel>("PROFESSOR");
   const [senha, definir] = useState("");
   const [acesso, mostrar] = useState("");
   const [erro, informar] = useState("");
@@ -40,7 +42,7 @@ export function AcessoUsuario({ usuario, fechar }: Props) {
         email = usuario.email;
       } else {
         const conta = await criarUsuario({ nome, email: String(dados.get("email")).trim(),
-          papel: dados.get("papel") as Papel, senhaTemporaria: senha });
+          papel, ...(papel === "PROFESSOR" ? lerAssinatura(dados) : {}), senhaTemporaria: senha });
         email = conta.email;
       }
       mostrar(`Olá! Acesse o Teacher Hub em ${window.location.origin}/login\nE-mail: ${email}\nSenha temporária: ${senha}\nTroque a senha ao entrar.`);
@@ -78,9 +80,10 @@ export function AcessoUsuario({ usuario, fechar }: Props) {
       {usuario ? <p>Crie uma senha temporária para <strong>{usuario.email}</strong>.</p> : <>
         <label>Nome<input name="nome" required maxLength={120} /></label>
         <label>E-mail<input name="email" type="email" required maxLength={254} autoComplete="off" /></label>
-        <label>Papel<select name="papel" defaultValue="PROFESSOR">
+        <label>Papel<select name="papel" value={papel} onChange={e => selecionar(e.target.value as Papel)}>
           <option value="PROFESSOR">Professor</option><option value="ADMIN">Admin</option>
         </select></label>
+        {papel === "PROFESSOR" && <CamposAssinatura />}
       </>}
       <CampoSenha nome="senhaTemporaria" rotulo="Senha temporária" valor={senha} mudar={definir} />
       <div className="acoes">

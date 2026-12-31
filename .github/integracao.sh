@@ -36,7 +36,7 @@ aguardar_professor
 [[ $(sql -c 'SELECT count(*) FROM aluno') == 0 ]]
 docker compose up -d --no-deps --force-recreate --wait api
 aguardar_professor
-[[ $(sql -c "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM flyway_schema_history WHERE success") == 1,2,3,4,5,6,7 ]]
+[[ $(sql -c "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM flyway_schema_history WHERE success") == 1,2,3,4,5,6,7,8 ]]
 [[ $(sql -c 'SELECT count(*) FROM aluno') == 0 ]]
 [[ $(sql -c "SELECT count(*) FROM professor WHERE papel='ADMIN' AND precisa_trocar_senha") == 1 ]]
 # A suíte de aulas usa apenas o docente da carga, nunca o ADMIN de bootstrap.

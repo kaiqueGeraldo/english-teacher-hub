@@ -18,8 +18,8 @@ public final class DadosAgenda {
     public record Disponibilidade(@NotNull @PositiveOrZero Long revisao, LocalDate vigenteDesde,
             @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime inicio,
             @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime fim,
-            // Sete dias com até 47 blocos de meia hora entre 00:00 e 23:30.
-            @NotNull @Size(max = 7 * 47) List<@Valid @NotNull Trecho> faixas) {}
+            // Limite total do payload. Calendario valida o limite de cada dia.
+            @NotNull @Size(max = 7 * 5) List<@Valid @NotNull Trecho> faixas) {}
     public record Fixo(@NotNull @PositiveOrZero Long revisao, @NotNull UUID alunoId,
             @Min(1) @Max(7) int diaSemana, @NotNull LocalDate desde, LocalDate ateExclusivo,
             @NotNull @JsonFormat(pattern = "HH:mm", lenient = OptBoolean.FALSE) LocalTime inicio,

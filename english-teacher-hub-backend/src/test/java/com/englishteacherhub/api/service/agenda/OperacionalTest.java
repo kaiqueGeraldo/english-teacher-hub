@@ -20,6 +20,55 @@ class OperacionalTest {
                 desde, null, null);
     }
 
+    @Test void ignoraSomenteExcecoesDaRegraDentroDaIntersecao() {
+        var fixa = regra(dia, 9);
+        var cancelada = new Sessao(UUID.randomUUID(), id, dia, fixa.getInicio(), fixa.getFim(),
+                Estado.CANCELADA, fixa.getId(), null, null);
+        var remarcada = new Sessao(UUID.randomUUID(), id, dia.plusWeeks(1), fixa.getInicio(), fixa.getFim(),
+                Estado.REMARCADA, fixa.getId(), null, null);
+        var excecoes = Calendario.suprimidas(List.of(cancelada, remarcada));
+        assertNull(Calendario.primeiraAtiva(fixa, dia, dia.plusWeeks(2), excecoes));
+        assertEquals(dia.plusWeeks(2), Calendario.primeiraAtiva(fixa, dia, null, excecoes));
+        assertEquals(dia, Calendario.primeiraAtiva(regra(dia, 9), dia, null, excecoes));
+        when(banco.vigentes(id, dia, null)).thenReturn(List.of(fixa));
+        when(banco.suprimidas(id, dia)).thenReturn(excecoes);
+        var controle = new ControleAgenda(banco);
+        assertEquals(List.of(fixa), controle.regrasFuturas(id, dia.atStartOfDay()));
+        fixa.encerrar(dia.plusDays(1));
+        assertTrue(controle.regrasFuturas(id, dia.atStartOfDay()).isEmpty());
+    }
+
+    @Test void reutilizaDiaQuatroSemPerderConflitoDoDiaOnze() {
+        var segunda = LocalDate.of(2027, 1, 4);
+        var inicio = LocalTime.of(7, 30);
+        var fim = LocalTime.of(8, 30);
+        var antiga = new Recorrencia(UUID.randomUUID(), id, 1, inicio, fim, segunda, null, null);
+        var cancelada = new Sessao(UUID.randomUUID(), id, segunda, inicio, fim, Estado.CANCELADA, antiga.getId(), null, null);
+        when(banco.travar()).thenAnswer(i -> new Agenda(UUID.randomUUID(), 1));
+        when(banco.obter(Aluno.class, id)).thenReturn(aluno);
+        when(aluno.getStatus()).thenReturn(StatusAluno.ATIVO);
+        when(banco.regras(null)).thenReturn(List.of(antiga));
+        when(banco.sessoes(segunda, null)).thenReturn(List.of(cancelada));
+        var servico = new RecorrenciaService(banco, new ControleAgenda(banco), mock(GradeService.class));
+        var lote = new DadosAgenda.Lote(1L, id, segunda, null, List.of(new DadosAgenda.HorarioFixo(1, inicio, fim)));
+        var erro = assertThrows(ErroApi.class, () -> servico.lote(lote));
+        assertEquals(segunda.plusWeeks(1).toString(), erro.getConflitos().getFirst().data());
+        antiga.encerrar(segunda.plusDays(1));
+        assertEquals(1, servico.lote(lote).itens().size());
+        verify(banco).inserir(any(Recorrencia.class));
+    }
+
+    @Test void encerraNaPrimeiraOcorrencia() {
+        var inicio = Calendario.hoje().plusWeeks(1);
+        var fixa = regra(inicio, 9);
+        when(banco.travar()).thenReturn(new Agenda(UUID.randomUUID(), 4));
+        when(banco.obter(Recorrencia.class, fixa.getId())).thenReturn(fixa);
+        var servico = new RecorrenciaService(banco, new ControleAgenda(banco), mock(GradeService.class));
+        servico.encerrar(fixa.getId(), new DadosAgenda.Corte(4L, inicio));
+        assertEquals(inicio, fixa.getAteExclusivo());
+        assertNull(Calendario.primeira(fixa, inicio, null));
+    }
+
     @Test void preservaInicioExatoECortaFuturoSemGerarOcorrencia() {
         var instante = dia.atTime(10, 0);
         assertEquals(dia.plusDays(1), ControleAgenda.corte(regra(dia, 10), instante));
@@ -123,6 +172,6 @@ class OperacionalTest {
 
     private DadosAluno inativar(boolean confirmar, Long revisao) {
         return new DadosAluno("Teste", "+12025550123", null, Nivel.A1, "Prática", "#abcdef",
-                StatusAluno.INATIVO, null, null, 0L, confirmar, revisao, null, null);
+                StatusAluno.INATIVO, null, null, 0L, confirmar, revisao, null, null, false, null, null, null, null);
     }
 }

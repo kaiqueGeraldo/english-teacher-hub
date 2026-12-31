@@ -25,10 +25,10 @@ it.each([true, false])("envia a opção de histórico somente se o nível mudar 
   vi.stubGlobal("fetch", enviar);
   render(<Cadastro acao={{ tipo: "editar", aluno }} concluir={vi.fn()} />);
   const nivel = screen.getByLabelText("Nível");
-  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: /Registrar mudança/ })).toBeNull();
   await user.selectOptions(nivel, "B1");
   await user.selectOptions(nivel, "A2");
-  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: /Registrar mudança/ })).toBeNull();
   await user.selectOptions(nivel, "B1");
   const opcao = screen.getByRole("checkbox", { name: /Registrar mudança/ });
   expect((opcao as HTMLInputElement).checked).toBe(true);
@@ -119,4 +119,22 @@ it("aplica máscara, limita dígitos e envia somente E.164", async () => {
   await user.type(campo, "0123");
   await user.click(screen.getByText("Salvar"));
   expect(JSON.parse(enviar.mock.calls[0][1].body).whatsapp).toBe("+12025550123");
+});
+
+it("aceita contato apenas do responsável e mantém os dois telefones separados", async () => {
+  const user = userEvent.setup();
+  const enviar = vi.fn().mockResolvedValue(Response.json(aluno));
+  vi.stubGlobal("fetch", enviar);
+  render(<Cadastro acao={{ tipo: "editar", aluno: { ...aluno, email: null } }} concluir={vi.fn()} />);
+  await user.click(screen.getByLabelText("Aluno menor de idade"));
+  const nome = screen.getByLabelText(/Nome do responsável/);
+  expect(nome.compareDocumentPosition(screen.getByLabelText("E-mail")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await user.type(nome, "Teste");
+  await user.click(screen.getByText("Salvar"));
+  expect(enviar).not.toHaveBeenCalled();
+  await user.type(screen.getByLabelText("WhatsApp do responsável"), "11987654321");
+  await user.click(screen.getByText("Salvar"));
+  expect(JSON.parse(enviar.mock.calls[0][1].body)).toMatchObject({
+    menorDeIdade: true, responsavelNome: "Teste", responsavelWhatsapp: "+5511987654321", whatsapp: null, email: null,
+  });
 });

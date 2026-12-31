@@ -28,6 +28,18 @@ public class UsuarioController {
         return usuarios.criar(dados);
     }
 
+    @PatchMapping("/{id}/assinatura")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void assinatura(@PathVariable UUID id, @Valid @RequestBody Assinatura dados) {
+        usuarios.assinatura(id, dados);
+    }
+
+    @PostMapping("/{id}/registrar-pagamento")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void pagar(@PathVariable UUID id, @Valid @RequestBody(required = false) Pagamento dados) {
+        usuarios.pagar(id, dados);
+    }
+
     @PatchMapping("/{id}/status")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void status(@PathVariable UUID id, @Valid @RequestBody Status dados) {

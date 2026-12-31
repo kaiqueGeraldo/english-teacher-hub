@@ -1,7 +1,9 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
+import { brasileira, deslocar, domingo, hojeSP } from "../../src/lib/datas";
 import { randomBytes, randomUUID } from "node:crypto";
 
-const origem = "http://localhost:3000";
+const origem = process.env.APP_ORIGIN || "http://localhost:3000";
+if (!/^http:\/\/localhost:\d+$/.test(origem)) throw new Error("Use uma origem local para a suíte de contas.");
 const headers = { Origin: origem };
 const senha = () => randomBytes(20).toString("base64url");
 const botao = (area: Page | Locator, name: string) => area.getByRole("button", { name, exact: true });
@@ -164,4 +166,110 @@ test("RBAC, acesso temporário, agenda e revogação", async ({ page: admin, con
     }
   }
   await sair(admin);
+});
+
+test("cobrança, menor, cinco faixas e reutilização do horário fixo", async ({ page, baseURL }) => {
+  test.skip(process.env.HUB_E2E_CONTAS !== "1", "Apenas com contas descartáveis.");
+  test.setTimeout(150_000);
+  page.setDefaultTimeout(12_000);
+  expect(baseURL).toBe(origem);
+  const email = randomUUID() + "@example.invalid";
+  const senhaTemporaria = senha();
+  await entrar(page, process.env.PROFESSOR_EMAIL!, process.env.PROFESSOR_PASSWORD!, "/admin/usuarios");
+  const criado = await page.request.post("/api/admin/usuarios", { headers, data: {
+    nome: "Docente de teste", email, senhaTemporaria, plano: "FUNDADOR",
+  } });
+  expect(criado.status()).toBe(201);
+  const { id } = await criado.json();
+  const rota = "/api/admin/usuarios/" + id;
+  await page.reload();
+  await page.getByRole("searchbox").fill(email);
+  const linha = page.getByRole("article").filter({ hasText: email });
+  await expect(linha.getByText(/Fundador.*29,90/)).toBeVisible();
+  await botao(linha, "Assinatura").click();
+  const modal = page.getByRole("dialog");
+  await modal.getByRole("combobox", { name: "Plano", exact: true }).selectOption("PADRAO");
+  await modal.getByLabel("Próximo vencimento").fill("2020-01-01");
+  await largura(page);
+  await botao(modal, "Salvar assinatura").click();
+  await expect(linha.getByText("Em atraso")).toBeVisible();
+  await botao(linha, "Registrar pagamento").click();
+  const salvar = page.waitForResponse("**" + rota + "/registrar-pagamento");
+  await botao(modal, "Confirmar pagamento").click();
+  expect((await salvar).status()).toBe(204);
+  await expect(linha.getByText("Em dia")).toBeVisible();
+  await sair(page);
+  await entrar(page, email, senhaTemporaria, "/alterar-senha");
+  await trocar(page, senhaTemporaria, senha());
+  await botao(page, "Usar grade sugerida").click();
+  await botao(page, "Disponibilidade").click();
+  await botao(modal, "Aplicar o mesmo horário de segunda a sexta").click();
+  await botao(modal, "Adicionar intervalo").click();
+  await expect(modal.getByText("5 de 5 faixas")).toBeVisible();
+  await expect(botao(modal, "Adicionar faixa")).toBeDisabled();
+  await expect(botao(modal, "Adicionar intervalo")).toBeDisabled();
+  await largura(page);
+  const grade = page.waitForResponse(r => r.url().endsWith("/api/grades") && r.request().method() === "POST");
+  await botao(modal, "Salvar").click();
+  expect((await (await grade).json()).grade.faixas).toHaveLength(25);
+  await expect(modal).toHaveCount(0);
+  await page.goto("/alunos");
+  await botao(page, "Novo aluno").click();
+  await modal.getByLabel("Nome", { exact: true }).fill("Teste menor");
+  await modal.getByLabel("Aluno menor de idade").check();
+  await modal.getByLabel(/Nome do responsável/).fill("Contato de teste");
+  await modal.getByLabel("E-mail do responsável").fill("contato@example.invalid");
+  await modal.getByLabel("Objetivo", { exact: true }).fill("Teste");
+  await largura(page);
+  const aluno = page.waitForResponse(r => r.url().endsWith("/api/alunos") && r.request().method() === "POST");
+  await botao(modal, "Salvar").click();
+  const perfil = "/alunos/" + (await (await aluno).json()).id;
+  await expect(page.getByText("Menor", { exact: true })).toBeVisible();
+  await page.goto(perfil);
+  await expect(page.getByRole("link", { name: "contato@example.invalid" })).toHaveAttribute("href", "mailto:contato@example.invalid");
+  const segunda = deslocar(domingo(hojeSP()), 8);
+  const agenda = "/agenda?data=" + segunda;
+  const livre = botao(page, "Livre, " + brasileira(segunda) + ", 07:30 – 08:00");
+  const aula = botao(page, "Teste menor, " + brasileira(segunda) + ", 07:30 – 08:30");
+  async function reservar() {
+    await livre.click();
+    await botao(modal, "Toda semana").click();
+    await modal.getByRole("combobox", { name: "Aluno", exact: true }).selectOption({ label: "Teste menor" });
+    const lote = page.waitForResponse("**/api/recorrencias/lote");
+    await botao(modal, "Salvar").click();
+    expect((await lote).status()).toBe(201);
+    await expect(aula).toBeVisible();
+  }
+  async function encerrar(data: string) {
+    await aula.click();
+    await botao(modal, "Encerrar fixo").click();
+    const corte = modal.getByLabel("A partir de");
+    await expect(corte).toHaveValue(segunda);
+    if (data !== segunda) await corte.fill(data);
+    await botao(modal, "Revisar encerramento").click();
+    const resposta = page.waitForResponse("**/encerramento");
+    await botao(page, "Confirmar encerramento").click();
+    expect((await (await resposta).json()).recorrencia.ateExclusivo).toBe(data);
+    await expect(modal).toHaveCount(0);
+  }
+  await page.goto(agenda);
+  await reservar();
+  await encerrar(deslocar(segunda, 1));
+  await aula.click();
+  await botao(modal, "Cancelar aula").click();
+  await botao(modal, "Revisar cancelamento").click();
+  await botao(page, "Confirmar cancelamento").click();
+  await expect(livre).toBeVisible();
+  await expect(botao(page, "Horários fixos (0)")).toBeVisible();
+  await page.goto(perfil);
+  await expect(page.getByText("Nenhum horário fixo.")).toBeVisible();
+  await expect(page.getByText("Cancelada", { exact: true })).toBeVisible();
+  await page.goto(agenda);
+  await reservar();
+  await encerrar(segunda);
+  await expect(livre).toBeVisible();
+  await reservar();
+  await page.reload();
+  await expect(aula).toHaveCount(1);
+  await expect(botao(page, "Horários fixos (1)")).toBeVisible();
 });

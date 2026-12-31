@@ -66,14 +66,12 @@ function Resumo({ dados, editar }: { dados: Perfil; editar: () => void }) {
         <span className={"status " + aluno.status}>{situacoes[aluno.status]}</span>
         <button className="neutro sm:ml-auto" onClick={editar}>Editar aluno</button>
       </div>
-      <div className="acoes">
-        {aluno.whatsapp && (/^\+[1-9]\d{7,14}$/.test(aluno.whatsapp)
-          ? <a className="contato" target="_blank" rel="noopener noreferrer" href={"https://wa.me/" + aluno.whatsapp.slice(1)}>
-            <MessageCircle size={17} />{formatarTelefone(aluno.whatsapp)}</a> : <span>{aluno.whatsapp}</span>)}
-        {aluno.email && (/^[^\s@:<>"\\\p{Cc}]+@[^\s@:<>"\\\p{Cc}]+$/u.test(aluno.email) && !/%0[ad]/i.test(aluno.email)
-          ? <a className="contato" href={"mailto:" + encodeURIComponent(aluno.email).replace("%40", "@")}>
-            <Mail size={17} />{aluno.email}</a> : <span>{aluno.email}</span>)}
-      </div>
+      <Contatos whatsapp={aluno.whatsapp} email={aluno.email} />
+      {aluno.menorDeIdade && <section className="cartao space-y-2 wrap-anywhere">
+        <h2>Responsável</h2>
+        <p>{aluno.responsavelNome}{aluno.responsavelParentesco && " · " + aluno.responsavelParentesco}</p>
+        <Contatos whatsapp={aluno.responsavelWhatsapp} email={aluno.responsavelEmail} />
+      </section>}
       <p className="whitespace-pre-wrap"><strong>Objetivo</strong> · {aluno.objetivo}</p>
       <dl className="cartao grid grid-cols-2 gap-y-3 sm:grid-cols-4 text-center">
         {Object.entries({ Realizadas: contadores.realizadas, Pendentes: contadores.pendentes,
@@ -225,5 +223,16 @@ export function PerfilAluno({ id }: { id: string }) {
           onClick={() => mudar(page + 1)}>Próxima</button>
       </div>}
     </> : !erro && <p role="status">Carregando histórico…</p>}
+  </div>;
+}
+
+function Contatos(aluno: { whatsapp?: string | null; email?: string | null }) {
+  return <div className="acoes">
+    {aluno.whatsapp && (/^\+[1-9]\d{7,14}$/.test(aluno.whatsapp)
+      ? <a className="contato" target="_blank" rel="noopener noreferrer" href={"https://wa.me/" + aluno.whatsapp.slice(1)}>
+        <MessageCircle size={17} />{formatarTelefone(aluno.whatsapp)}</a> : <span>{aluno.whatsapp}</span>)}
+    {aluno.email && (/^[^\s@:<>"\\\p{Cc}]+@[^\s@:<>"\\\p{Cc}]+$/u.test(aluno.email) && !/%0[ad]/i.test(aluno.email)
+      ? <a className="contato" href={"mailto:" + encodeURIComponent(aluno.email).replace("%40", "@")}>
+        <Mail size={17} />{aluno.email}</a> : <span>{aluno.email}</span>)}
   </div>;
 }

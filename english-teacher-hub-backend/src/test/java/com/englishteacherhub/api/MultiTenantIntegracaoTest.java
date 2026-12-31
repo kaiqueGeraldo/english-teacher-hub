@@ -136,6 +136,8 @@ class MultiTenantIntegracaoTest {
                     select gen_random_uuid(), aluno_id, desde, inicio, fim, 'AGENDADA', id from legado.recorrencia;
                 """);
         assertEquals(1, config.target("7").load().migrate().migrationsExecuted);
+        assertEquals(1, config.target("8").load().migrate().migrationsExecuted);
+        assertEquals("PADRAO", jdbc.queryForObject("select plano from legado.professor", String.class));
         assertEquals(37L, jdbc.queryForObject("""
                 select a.revisao from legado.professor p
                 join legado.agenda a on a.professor_id = p.id
@@ -180,7 +182,19 @@ class MultiTenantIntegracaoTest {
         var lista = chamar(admin, get("/admin/usuarios?papel=PROFESSOR&ativo=true&busca=CICLO"), 200);
         assertEquals(1, lista.size());
         assertEquals(1, lista.get(0).get("totalAlunos").asLong());
-        assertEquals(8, lista.get(0).size());
+        assertEquals(15, lista.get(0).size());
+        assertEquals("PADRAO", lista.get(0).get("plano").asString());
+        assertEquals("SEM_VENCIMENTO", lista.get(0).get("situacaoCobranca").asString());
+        assertFalse(conta.has("plano"));
+        chamar(admin, patch(rota + "/assinatura"), 204, "plano", "FUNDADOR", "valorMensal", 29.90,
+                "proximoVencimento", "2020-01-31", "observacaoCobranca", "Manual");
+        chamar(token, post(rota + "/registrar-pagamento"), 403);
+        chamar(admin, post(rota + "/registrar-pagamento"), 204, "proximoVencimento", "2035-02-28");
+        var pago = chamar(admin, get("/admin/usuarios?busca=CICLO"), 200).get(0);
+        assertEquals("2035-02-28", pago.get("proximoVencimento").asString());
+        assertFalse(pago.get("ultimoPagamentoEm").isNull());
+        assertEquals("FUNDADOR", pago.get("plano").asString());
+        assertFalse(chamar(token, get("/auth/me"), 200).has("valorMensal"));
         assertFalse(lista.toString().contains("senhaHash"));
         chamar(admin, post("/admin/usuarios"), 409, "nome", "Duplicado", "email", "CICLO@example.test",
                 "senhaTemporaria", "senha-inicial");
@@ -246,6 +260,21 @@ class MultiTenantIntegracaoTest {
             })).toList();
             for (var resultado : resultados) assertEquals("SOBREPOSICAO", resultado.get(30, TimeUnit.SECONDS));
         }
+    }
+
+    @Test void responsavelRestritoAoProfessorSemContatoProprioDoAluno() throws Exception {
+        var a = professor();
+        var b = professor();
+        var menor = chamar(a, post("/alunos"), 201, "nome", "Exemplo", "nivel", "A1", "objetivo", "Teste",
+                "menorDeIdade", true, "responsavelNome", "ContatoTeste", "responsavelEmail", "teste@example.test",
+                "cor", "#abcdef", "status", "ATIVO");
+        var caminho = "/alunos/" + menor.get("id").asString();
+        assertEquals("ContatoTeste", chamar(a, get(caminho + "/perfil"), 200).get("aluno").get("responsavelNome").asString());
+        chamar(b, get(caminho), 404);
+        chamar(b, get(caminho + "/perfil"), 404);
+        fixo(a, menor.get("id").asString(), 201);
+        var vagas = chamar(a, get("/agenda/livres?inicio=" + segunda.minusDays(1)), 200).toString();
+        assertFalse(vagas.contains("ContatoTeste") || vagas.contains("teste@example.test") || vagas.contains("Exemplo"));
     }
 
     @Test void recursosDeOutroProfessorSaoInvisiveis() throws Exception {

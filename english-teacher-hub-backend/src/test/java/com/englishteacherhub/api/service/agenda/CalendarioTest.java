@@ -18,6 +18,17 @@ class CalendarioTest {
     final Recorrencia regra = new Recorrencia(UUID.randomUUID(), UUID.randomUUID(), 5,
             oito, nove, domingo, null, null);
 
+    @Test void cincoFaixasPorDiaIncluindoPausas() {
+        var faixas = new ArrayList<Trecho>();
+        for (int dia = 1; dia <= 2; dia++)
+            for (int i = 0; i < 5; i++)
+                faixas.add(new Trecho(dia, i % 2 == 0 ? Tipo.LIVRE : Tipo.INTERVALO,
+                        oito.plusHours(i), nove.plusHours(i)));
+        validar(new Disponibilidade(0L, domingo, oito, oito.plusHours(6), faixas));
+        faixas.add(new Trecho(1, Tipo.BLOQUEADO, oito.plusHours(5), oito.plusHours(6)));
+        assertThrows(ErroApi.class, () -> validar(new Disponibilidade(0L, domingo, oito, oito.plusHours(6), faixas)));
+    }
+
     @Test void intervalosSemiabertos() {
         assertFalse(cruza(oito, nove, nove, dez));
         assertTrue(cruza(oito, nove, oito.plusMinutes(30), dez));

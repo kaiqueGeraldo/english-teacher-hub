@@ -20,7 +20,37 @@ A [v2.0.0](https://github.com/kaiqueGeraldo/english-teacher-hub/releases/tag/v2.
 
 ## Próxima entrega
 
-Ainda não há escopo definido. Escolha a versão conforme o impacto sobre a [API e o BFF](API_CONTRACT.md), os dados e os clientes existentes. A partir de v2.0.0, exemplos são v2.0.1 para correções compatíveis, v2.1.0 para novas funcionalidades compatíveis e v3.0.0 para mudanças incompatíveis.
+### v2.1 · Parte 1 em desenvolvimento
+
+- Encerramento pelo drawer e por Horários fixos. Ambos usam EditorAgenda, confirmação e POST via BFF com revisão e efetivaEm. AgendaController valida Corte e delega ao serviço sob trava do professor. O fim no modelo é ateExclusivo. A entidade, a validação e o JPQL já aceitavam null. O serviço recusava qualquer raiz ocupante futura, inclusive AGENDADA sem plano (ESTADO_INVALIDO). O corte agora valida todas as raízes da regra antes de cancelar as agendadas sem plano. Uma realizada continua bloqueando. PLANO_PENDENTE orienta a remarcar ou cancelar explicitamente a aula indicada. A revisão antiga continua exigindo atualização. Sem reprodução do incidente em produção, não foi possível atribuí-lo a um desses estados.
+- Disponibilidade inicia com sincronização desligada. Ao ligar, replica as faixas do dia útil em edição. Desligar mantém as faixas e libera edição independente. Finais de semana ficam separados.
+- V8 substitui aluno_contato, acrescenta responsável e cobrança manual. Alunos antigos continuam adultos. Professores existentes começam em PADRAO com R$ 0,00 até revisão pelo ADMIN. Novos professores recebem o valor sugerido. O MRR soma mensalidades de professores ativos não isentos, inclusive em atraso. Último pagamento e próxima data ficam na conta.
+- Backup diário criptografado e cópia opcional para R2. Consulte o [procedimento de recuperação](../README.md#backup-diário-e-restauração).
+
+#### Verificações locais
+
+JDK 21 restrito à sessão. Maven compilou aplicação e testes de integração e aprovou 50 testes unitários e MVC. Com Node 24, passaram npm run lint, npm run typecheck, npm test (93 testes em 10 arquivos) e npm run build. git diff --check sem erros. YAML de CI e backup lido com js-yaml, blocos de shell do backup e recuperação verificados com bash -n, ida e volta OpenSSL sobre amostra fictícia em memória.
+
+Sem Docker por solicitação. Pendentes Testcontainers, Flyway de banco vazio e V7 para V8, validação Hibernate contra PostgreSQL 17, concorrência e navegador integrado. Não houve acesso a produção, execução do Actions, envio ao R2 ou restauração real. Não houve commit ou publicação.
+
+#### Ajustes após homologação da Parte 1
+
+- Ao encerrar o fixo a partir da aula selecionada, a data inicial da série também é válida. O encerramento usa o limite exclusivo já aceito desde a V4. Hoje, uma aula iniciada fica preservada. Alterar o horário mantém o mínimo anterior.
+- Reprodução do falso conflito de 04/01/2027 às 07h30. Após corte em 05/01 e cancelamento pontual, a semana descontava a exceção, mas a verificação de sobreposição e o perfil usavam a vigência nominal. Agora o calendário procura a primeira ocorrência que ainda ocupa o período. A correção abrange registros existentes. O histórico conserva cancelamentos e remarcações.
+- A listagem e o perfil consultam as exceções em lote, por professor e opcionalmente aluno. Conflitos e impacto de grade reutilizam as sessões carregadas. Para cada regra, o cálculo avança uma semana por exceção consecutiva, sem janela fixa nem consulta por ocorrência.
+- Cadastro exibe responsável imediatamente após a opção de menor e agrupa a orientação com os contatos próprios. O editor permite até cinco faixas por dia, sem truncar grades antigas. Adicionar faixa preenche uma lacuna ou divide a faixa mais longa. Adicionar intervalo divide um bloco livre em três e cria uma pausa ajustável de 30 minutos. A sincronização de dias úteis inclui ambas as operações.
+- Maven com JDK 21 aprovou 53 testes unitários e MVC. No frontend passaram lint, typecheck, 94 testes Vitest e build de produção. git diff --check sem erros. Testcontainers compilado com os cenários de corte na primeira ocorrência e reaproveitamento após cancelamento. Sem Docker, PostgreSQL real, navegador integrado ou commit nesta rodada.
+
+#### Revisão integrada de 30/12/2026
+
+- Limite de cinco faixas por dia no editor e no Spring, incluindo intervalos e bloqueios. A API respondeu 422 para seis faixas de um dia e conservou a revisão. Grades antigas não são truncadas e exigem adequação ao editar.
+- Maven verify com JDK 21 e Testcontainers PostgreSQL 17.11 passou em 94 testes, incluindo 40 de integração. Criação em banco vazio, migração legada com passagem por V7 e V8, isolamento, concorrência, rollback e Hibernate validate. No Compose descartável, confirmação da sequência V1–V8, recriação da API e duas aplicações da massa fictícia, com 14 alunos, três recorrências e quatro sessões do professor de demonstração.
+- Node 24, lint, typecheck, 95 testes Vitest, build de produção do Next em cópia isolada e git diff --check aprovados.
+- Chrome headless via Playwright, Next de produção em 3317 e API real em 18317. Desktop 1366×800 e celular emulado 375×812, fuso Europe/Lisbon. Passaram 16 cenários em execuções separadas, sendo dois de bootstrap com bancos distintos, dez de alunos e quatro de contas. O primeiro ensaio de assinatura travou no seletor por rótulo do plano. A seleção por função e nome acessível passou nos dois projetos.
+- Em cada dispositivo, edição de assinatura, pagamento, criação de menor sem contato próprio, perfil e cinco faixas sincronizadas com duas pausas. Para 04/01/2027 das 07h30 às 08h30, encerramento em 05/01, cancelamento da aula de 04/01, perfil sem fixos e histórico preservado. Nova série no mesmo horário, encerramento na primeira ocorrência e nova reserva após liberação. Após recarregar, uma única série ativa por agenda, também conferida no PostgreSQL.
+- Ensaio local de recuperação com pg_dump 17, OpenSSL e pg_restore em outro banco vazio. Igualdade dos bytes antes e após a criptografia seguida de descriptografia e conferência das contagens de migrations, contas, agendas, grades e faixas. Não foram exercitados agendamento, secrets, Artifact, R2 ou rede da Railway. Sem acesso à produção ou commit.
+
+#### Critérios para publicação
 
 1. Registre o problema, os critérios de aceite e os papéis afetados. Combine mudanças de [arquitetura](ARCHITECTURE.md) e contrato antes de alterar os módulos.
 2. Cubra as regras alteradas. Em mudanças de autorização ou agenda, teste dois professores, acesso indevido, concorrência no mesmo horário e revisão obsoleta. Em mudanças de esquema, teste a migração desde a base publicada e a criação de banco vazio.

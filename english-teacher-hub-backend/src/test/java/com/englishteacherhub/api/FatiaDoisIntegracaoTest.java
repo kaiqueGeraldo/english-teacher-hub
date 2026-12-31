@@ -73,7 +73,7 @@ class FatiaDoisIntegracaoTest {
     long rev() { return grades.listar().revisao(); }
 
     DadosAluno dados(String nome, StatusAluno status, Long versao) {
-        return new DadosAluno(nome, "+12025550123", null, Nivel.A1, "Prática", "#abcdef", status, null, null, versao, null, null, null, null);
+        return new DadosAluno(nome, "+12025550123", null, Nivel.A1, "Prática", "#abcdef", status, null, null, versao, null, null, null, null, false, null, null, null, null);
     }
 
     Disponibilidade grade(LocalDate data, int fim) {
@@ -142,7 +142,7 @@ class FatiaDoisIntegracaoTest {
         var antes = alunos.impacto(aluno);
         // Força falha de persistência depois de modificar as entidades sob a trava.
         var invalido = new DadosAluno("Teste", "+12025550123", null, Nivel.A1, null, "#abcdef",
-                StatusAluno.PAUSADO, null, null, alunos.consultar(aluno).getVersao(), true, antes.revisao(), null, null);
+                StatusAluno.PAUSADO, null, null, alunos.consultar(aluno).getVersao(), true, antes.revisao(), null, null, false, null, null, null, null);
         assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> alunos.atualizar(aluno, invalido));
         assertEquals(antes, alunos.impacto(aluno));
         assertEquals(StatusAluno.ATIVO, alunos.consultar(aluno).getStatus());
@@ -182,7 +182,7 @@ class FatiaDoisIntegracaoTest {
 
     private DadosAluno pausa(Long versao, long revisao) {
         return new DadosAluno("Teste", "+12025550123", null, Nivel.A1, "Prática", "#abcdef",
-                StatusAluno.PAUSADO, null, null, versao, true, revisao, null, null);
+                StatusAluno.PAUSADO, null, null, versao, true, revisao, null, null, false, null, null, null, null);
     }
 
     @Test void falhaNoSegundoInsertDesfazPrimeiroERevisao() {
@@ -364,6 +364,38 @@ class FatiaDoisIntegracaoTest {
         assertTrue(aulas(segunda.plusDays(8)).isEmpty());
     }
 
+    @Test void encerraSemFimPreservandoHistoricoEOutrasRegras() {
+        var regra = fixo(1, 8);
+        assertNull(regra.getAteExclusivo());
+        fixo(1, 10);
+        var antes = rev();
+        regras.encerrar(regra.getId(), new Corte(antes, segunda));
+        assertEquals(antes + 1, rev());
+        assertEquals(2, aulas(segunda.minusWeeks(1)).size());
+        assertEquals(List.of(h(10)), aulas(segunda).stream().map(Aula::inicio).toList());
+    }
+
+    @Test void corteAbertoCancelaSomenteRaizSemPlanoDepoisDeValidarTodas() {
+        var regra = fixo(1, 8);
+        assertNull(regra.getAteExclusivo());
+        jdbc.update("""
+                insert into sessao (id, professor_id, aluno_id, recorrencia_id, data, inicio, fim, status)
+                select gen_random_uuid(), professor_id, aluno_id, id, ?, inicio, fim, 'AGENDADA'
+                from recorrencia where id = ?
+                """, segunda, regra.getId());
+        var ref = "r_" + regra.getId() + "_" + segunda.plusWeeks(1);
+        sessoes.planejar(ref, new Preparacao(rev(), "Tema", null, null));
+        var antes = rev();
+        recusar("PLANO_PENDENTE", () -> regras.encerrar(regra.getId(), new Corte(antes, segunda)));
+        assertEquals(antes, rev());
+        assertNotNull(sessoes.consultar(ref).sessao().planejamento());
+        assertEquals(1, aulas(segunda).size());
+        sessoes.cancelar(ref, new Cancelamento(rev(), null));
+        regras.encerrar(regra.getId(), new Corte(rev(), segunda));
+        assertTrue(aulas(segunda).isEmpty());
+        assertEquals(Estado.CANCELADA, sessoes.consultar("r_" + regra.getId() + "_" + segunda).sessao().status());
+    }
+
     @Test void disponibilidadeVersionada() {
         var inicio = segunda.minusDays(1);
         var grade = grades.salvar(null, grade(inicio, 20)).grade();
@@ -405,6 +437,32 @@ class FatiaDoisIntegracaoTest {
     @Nested
     class FatiaTres {
         @Autowired PerfilService perfis;
+
+        @Test void corteNoDiaSeguinteECancelamentoLiberamHorarioInclusiveParaLote() {
+            var inicio = LocalTime.of(7, 30);
+            var fim = LocalTime.of(8, 30);
+            var antiga = regras.criar(new Fixo(rev(), aluno, 1, segunda, null, inicio, fim)).recorrencia();
+            regras.encerrar(antiga.getId(), new Corte(rev(), segunda.plusDays(1)));
+            String ref = "r_" + antiga.getId() + "_" + segunda;
+            sessoes.cancelar(ref, new Cancelamento(rev(), null));
+            assertTrue(perfis.perfil(aluno).recorrencias().isEmpty());
+            assertTrue(regras.futuras(null).itens().isEmpty());
+            assertTrue(aulas(segunda).isEmpty());
+            regras.lote(new Lote(rev(), aluno, segunda, null, List.of(new HorarioFixo(1, inicio, fim))));
+            assertEquals(1, aulas(segunda).size());
+            assertEquals(1, aulas(segunda.plusWeeks(1)).size());
+            assertEquals(Estado.CANCELADA, sessoes.consultar(ref).sessao().status());
+            assertEquals(1, perfis.perfil(aluno).recorrencias().size());
+        }
+
+        @Test void encerraNaPrimeiraAulaSemReservarADataDeCriacao() {
+            var regra = regras.criar(new Fixo(rev(), aluno, 1, segunda, null, h(8), h(9))).recorrencia();
+            regras.encerrar(regra.getId(), new Corte(rev(), segunda));
+            assertTrue(aulas(segunda).isEmpty());
+            assertTrue(regras.futuras(null).itens().isEmpty());
+            regras.criar(new Fixo(rev(), aluno, 1, segunda, null, h(8), h(9)));
+            assertEquals(1, aulas(segunda).size());
+        }
 
         @Test void registraAvulsaNaSemanaAnteriorComGradeInicial() throws Exception {
             var aula = avulsa(domingo.minusDays(6), 8, 9, false);

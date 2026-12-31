@@ -435,13 +435,13 @@ it.each(["SOBREPOSICAO", "FORA_DA_GRADE", "INDISPONIVEL"])("mantém os dados sem
   expect(screen.getByLabelText<HTMLSelectElement>("Aluno").value).toBe("a");
 });
 
-it("encadeia limites, mantém meia hora e reconhece dias úteis iguais", async () => {
+it("encadeia limites, mantém meia hora e sincroniza somente após ativação", async () => {
   const user = userEvent.setup();
   render(<EditorAgenda op={{ tipo: "grade", grade }} painel={painel} fechar={vi.fn()} atualizar={vi.fn()} />);
-  const aplicar = screen.getByText(/Aplicar este dia/);
+  const aplicar = screen.getByText(/Aplicar o mesmo horário/);
   const inicio = screen.getAllByLabelText<HTMLSelectElement>("Início");
   const fim = screen.getAllByLabelText<HTMLSelectElement>("Fim");
-  expect(aplicar.getAttribute("aria-pressed")).toBe("true");
+  expect(aplicar.getAttribute("aria-pressed")).toBe("false");
   await user.selectOptions(fim[2], "14:00");
   expect(inicio[3].value).toBe("14:00");
   expect(aplicar.getAttribute("aria-pressed")).toBe("false");
@@ -455,7 +455,7 @@ it("encadeia limites, mantém meia hora e reconhece dias úteis iguais", async (
   await user.selectOptions(screen.getByLabelText("Dia da semana"), "5");
   expect(fim[1].value).toBe("13:30");
   await user.selectOptions(screen.getAllByLabelText("Estado")[1], "LIVRE");
-  expect(aplicar.getAttribute("aria-pressed")).toBe("false");
+  expect(aplicar.getAttribute("aria-pressed")).toBe("true");
 });
 
 it("libera o registro às 08:00 de São Paulo com o drawer aberto", async () => {
@@ -493,4 +493,93 @@ it.each(["cancelamento", "remarcacao"])("mostra a origem e envia motivo de %s", 
   if (cancelar) await user.click(screen.getByText("Confirmar cancelamento"));
   expect(enviar.mock.calls[1][0]).toBe("/api/sessoes/r_teste/" + acao);
   expect(JSON.parse(enviar.mock.calls[1][1].body).motivo).toBe("Teste");
+});
+
+it.each(["regra", "aula"] as const)("encerra fixo aberto via %s e orienta sobre plano pendente", async tipo => {
+  const user = userEvent.setup();
+  const enviar = vi.fn();
+  const primeira = { ...aula, data: "2027-01-04" };
+  const regra = { ...painel.regras[0], desde: primeira.data, diaSemana: 1 };
+  if (tipo === "aula") enviar.mockResolvedValueOnce(Response.json({ revisao: 1, sessao: primeira }));
+  enviar.mockResolvedValueOnce(Response.json({ codigo: "PLANO_PENDENTE", mensagem: "Plano",
+    conflitos: [{ data: primeira.data, inicio: "08:00", fim: "09:30" }] }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ revisao: 2 }));
+  vi.stubGlobal("fetch", enviar);
+  const fechar = vi.fn();
+  render(<EditorAgenda op={tipo === "regra" ? { tipo, regra } : { tipo, aula: primeira }}
+    painel={{ ...painel, regras: [regra] }} fechar={fechar} atualizar={vi.fn()} />);
+  await user.click(screen.getByText("Encerrar fixo"));
+  await user.click(screen.getByText("Revisar encerramento"));
+  await user.click(screen.getByText("Confirmar encerramento"));
+  expect((await screen.findByRole("alert")).textContent).toContain("remarque");
+  expect(fechar).not.toHaveBeenCalled();
+  await user.click(screen.getByText("Revisar encerramento"));
+  await user.click(screen.getByText("Confirmar encerramento"));
+  const [url, op] = enviar.mock.calls.at(-1)!;
+  expect(url).toBe("/api/recorrencias/r/encerramento");
+  expect(op.method).toBe("POST");
+  expect(JSON.parse(op.body)).toEqual({ revisao: 1, efetivaEm: primeira.data });
+  expect(fechar).toHaveBeenCalledWith(primeira.data);
+});
+
+it("sincroniza o dia selecionado e permite desligar com faixas iguais", async () => {
+  const user = userEvent.setup();
+  render(<EditorAgenda op={{ tipo: "grade", grade }} painel={painel} fechar={vi.fn()} atualizar={vi.fn()} />);
+  const botao = screen.getByText(/mesmo horário de segunda/);
+  const dia = screen.getByLabelText("Dia da semana");
+  const estado = () => screen.getAllByLabelText("Estado")[0] as HTMLSelectElement;
+  await user.selectOptions(dia, "3");
+  await user.selectOptions(estado(), "BLOQUEADO");
+  await user.click(botao);
+  expect(botao.getAttribute("aria-pressed")).toBe("true");
+  await user.selectOptions(dia, "5");
+  expect(estado().value).toBe("BLOQUEADO");
+  await user.selectOptions(estado(), "INTERVALO");
+  await user.click(botao);
+  expect(botao.getAttribute("aria-pressed")).toBe("false");
+  await user.selectOptions(estado(), "LIVRE");
+  for (const d of ["1", "2", "3", "4"]) {
+    await user.selectOptions(dia, d);
+    expect(estado().value).toBe("INTERVALO");
+  }
+  expect(botao.getAttribute("aria-pressed")).toBe("false");
+});
+
+it("permite dividir faixas até cinco e reabilita o botão após remover", async () => {
+  const user = userEvent.setup();
+  render(<EditorAgenda op={{ tipo: "grade", grade }} painel={painel} fechar={vi.fn()} atualizar={vi.fn()} />);
+  const adicionar = screen.getByText("Adicionar faixa") as HTMLButtonElement;
+  await user.click(adicionar);
+  expect(screen.getByText("4 de 5 faixas")).toBeTruthy();
+  expect((screen.getByText("Adicionar intervalo") as HTMLButtonElement).disabled).toBe(true);
+  await user.click(adicionar);
+  expect(adicionar.disabled).toBe(true);
+  await user.click(screen.getAllByText("Remover")[0]);
+  expect(adicionar.disabled).toBe(false);
+  await user.click(adicionar);
+  expect(screen.getByText("5 de 5 faixas")).toBeTruthy();
+  expect(adicionar.disabled).toBe(true);
+});
+
+it("insere intervalos em um dia completo, mantém a cobertura e limita a cinco faixas", async () => {
+  const user = userEvent.setup();
+  const enviar = vi.fn().mockResolvedValue(Response.json({ revisao: 2 }));
+  vi.stubGlobal("fetch", enviar);
+  render(<EditorAgenda op={{ tipo: "grade", grade }} painel={painel} fechar={vi.fn()} atualizar={vi.fn()} />);
+  const adicionar = screen.getByText("Adicionar faixa") as HTMLButtonElement;
+  const pausa = screen.getByText("Adicionar intervalo") as HTMLButtonElement;
+  await user.click(screen.getByText(/mesmo horário de segunda/));
+  await user.click(pausa);
+  expect(screen.getByText("5 de 5 faixas")).toBeTruthy();
+  expect(adicionar.disabled && pausa.disabled).toBe(true);
+  await user.click(screen.getByText("Salvar"));
+  const salvas: typeof grade.faixas = JSON.parse(enviar.mock.calls[0][1].body).faixas;
+  expect(salvas).toHaveLength(25);
+  for (let d = 1; d <= 5; d++) {
+    const faixas = salvas.filter(f => f.diaSemana === d);
+    expect(faixas.filter(f => f.tipo === "INTERVALO").length).toBeGreaterThanOrEqual(2);
+    expect(faixas[0].inicio).toBe("07:00");
+    expect(faixas.at(-1)?.fim).toBe("21:00");
+    expect(faixas.every((f, i) => f.inicio < f.fim && (!i || f.inicio === faixas[i - 1].fim))).toBe(true);
+  }
 });

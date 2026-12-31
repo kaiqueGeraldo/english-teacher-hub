@@ -16,10 +16,20 @@ public record DadosAluno(
         Boolean encerrarVinculosFuturos,
         @PositiveOrZero Long revisao,
         Boolean registrarEvolucaoNivel,
-        @Size(max = 500, message = "Use no máximo {max} caracteres.") String observacaoNivel
+        @Size(max = 500, message = "Use no máximo {max} caracteres.") String observacaoNivel,
+        Boolean menorDeIdade,
+        @Size(max = 120) String responsavelNome,
+        @Size(max = 60) String responsavelParentesco,
+        @Pattern(regexp = "^\\+[1-9]\\d{7,14}$", message = "Informe o WhatsApp com código do país.") @Size(max = 30) String responsavelWhatsapp,
+        @Email(message = "E-mail inválido.") @Size(max = 160) String responsavelEmail
 ) {
     public DadosAluno {
         nome = limpar(nome);
+        menorDeIdade = Boolean.TRUE.equals(menorDeIdade);
+        responsavelNome = menorDeIdade ? limpar(responsavelNome) : null;
+        responsavelParentesco = menorDeIdade ? limpar(responsavelParentesco) : null;
+        responsavelWhatsapp = menorDeIdade ? limpar(responsavelWhatsapp) : null;
+        responsavelEmail = menorDeIdade ? limpar(responsavelEmail) : null;
         observacaoNivel = limpar(observacaoNivel);
         whatsapp = limpar(whatsapp);
         email = limpar(email);
@@ -34,7 +44,12 @@ public record DadosAluno(
 
     @AssertTrue(message = "Informe WhatsApp ou e-mail.")
     public boolean isContato() {
-        return whatsapp != null || email != null;
+        return menorDeIdade || whatsapp != null || email != null;
+    }
+
+    @AssertTrue(message = "Informe o nome e um WhatsApp ou e-mail do responsável.")
+    public boolean isContatoResponsavel() {
+        return !menorDeIdade || responsavelNome != null && (responsavelWhatsapp != null || responsavelEmail != null);
     }
 }
 

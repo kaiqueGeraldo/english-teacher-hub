@@ -30,6 +30,8 @@ public class UsuarioService {
         AuthService.validarSenha(dados.senhaTemporaria());
         var conta = new Professor(dados.nome().strip(), dados.email().toLowerCase(Locale.ROOT),
                 encoder.encode(dados.senhaTemporaria()), dados.papel());
+        if (dados.papel() == Papel.PROFESSOR)
+            conta.assinar(dados.plano(), dados.valorMensal(), dados.proximoVencimento(), dados.observacaoCobranca());
         try {
             contas.saveAndFlush(conta);
         } catch (DataIntegrityViolationException erro) {
@@ -44,6 +46,24 @@ public class UsuarioService {
     // Somente no provisionamento. O identificador é gerado na transação, nunca recebido do cliente.
     private void criarAgenda(UUID id) {
         jdbc.update("insert into agenda (professor_id) values (?)", id);
+    }
+
+    private Professor professor(UUID id) {
+        var conta = travar(id);
+        if (conta.getPapel() != Papel.PROFESSOR)
+            throw new ErroApi(NOT_FOUND, "PROFESSOR_NAO_ENCONTRADO", "Professor não encontrado.");
+        return conta;
+    }
+
+    public void assinatura(UUID id, Assinatura dados) {
+        professor(id).assinar(dados.plano(), dados.valorMensal(), dados.proximoVencimento(), dados.observacaoCobranca());
+    }
+
+    public void pagar(UUID id, Pagamento dados) {
+        var conta = professor(id);
+        if (conta.getPlano() == Plano.ISENTO)
+            throw new ErroApi(CONFLICT, "ISENTO", "Professor isento de cobrança.");
+        conta.registrarPagamento(dados == null ? null : dados.proximoVencimento(), java.time.Instant.now());
     }
 
     public void status(UUID id, boolean ativo) {

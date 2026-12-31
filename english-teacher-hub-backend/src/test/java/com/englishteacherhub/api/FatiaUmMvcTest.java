@@ -85,6 +85,43 @@ class FatiaUmMvcTest {
         mvc.perform(get("/dashboard").header("Authorization", token)).andExpect(status().isOk());
     }
 
+    @Test void exigeResponsavelDoMenor() throws Exception {
+        mvc.perform(post("/alunos").header("Authorization", "Bearer " + jwt.emitir(docente, Papel.PROFESSOR))
+                .contentType("application/json").content("""
+                    {"nome":"Teste","menorDeIdade":true,"email":"aluno@example.test","nivel":"A1",
+                     "objetivo":"Teste","cor":"#abcdef","status":"ATIVO"}
+                    """)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.campos.contatoResponsavel").exists());
+    }
+
+    @Test void projetaCobrancaApenasNaListaAdministrativa() throws Exception {
+        when(professor.getPapel()).thenReturn(Papel.ADMIN);
+        var token = "Bearer " + jwt.emitir(docente, Papel.ADMIN);
+        var resumo = new com.englishteacherhub.api.domain.professor.DadosConta.Resumo(
+                docente, "Teste", "teste@example.test", Papel.PROFESSOR, true, false, java.time.Instant.now(), 0,
+                com.englishteacherhub.api.domain.professor.Plano.PADRAO, new java.math.BigDecimal("39.90"), null, null, null);
+        when(usuarios.listar(null, null, "")).thenReturn(java.util.List.of(resumo));
+        mvc.perform(get("/admin/usuarios").header("Authorization", token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].situacaoCobranca").value("SEM_VENCIMENTO"))
+                .andExpect(jsonPath("$[0].vencimentoSugerido").isString())
+                .andExpect(jsonPath("$[0].valorMensal").value(39.9));
+        mvc.perform(get("/auth/me").header("Authorization", token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.valorMensal").doesNotExist());
+    }
+
+    @Test void cobrancaRestritaAoAdmin() throws Exception {
+        var rota = "/admin/usuarios/" + UUID.randomUUID();
+        var token = "Bearer " + jwt.emitir(docente, Papel.PROFESSOR);
+        mvc.perform(post(rota + "/registrar-pagamento").header("Authorization", token)).andExpect(status().isForbidden());
+        mvc.perform(patch(rota + "/assinatura").header("Authorization", token)).andExpect(status().isForbidden());
+        when(professor.getPapel()).thenReturn(Papel.ADMIN);
+        token = "Bearer " + jwt.emitir(docente, Papel.ADMIN);
+        mvc.perform(post(rota + "/registrar-pagamento").header("Authorization", token)).andExpect(status().isNoContent());
+        mvc.perform(patch(rota + "/assinatura").header("Authorization", token).contentType("application/json")
+                .content("{\"plano\":\"FUNDADOR\",\"valorMensal\":29.90}")).andExpect(status().isNoContent());
+        verify(usuarios).pagar(any(), isNull());
+        verify(usuarios).assinatura(any(), any());
+    }
+
     @Test void administradorSemAgenda() throws Exception {
         when(professor.getPapel()).thenReturn(Papel.ADMIN);
         var token = "Bearer " + jwt.emitir(docente, Papel.ADMIN);

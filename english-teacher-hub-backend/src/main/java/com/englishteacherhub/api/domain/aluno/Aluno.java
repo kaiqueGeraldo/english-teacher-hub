@@ -45,6 +45,21 @@ public class Aluno extends DoProfessor {
     @Column(name = "observacoes_combinado", length = 5000)
     private String observacoesCombinado;
 
+    @Column(name = "menor_de_idade", nullable = false)
+    private boolean menorDeIdade;
+
+    @Column(name = "responsavel_nome", length = 120)
+    private String responsavelNome;
+
+    @Column(name = "responsavel_parentesco", length = 60)
+    private String responsavelParentesco;
+
+    @Column(name = "responsavel_whatsapp", length = 30)
+    private String responsavelWhatsapp;
+
+    @Column(name = "responsavel_email", length = 160)
+    private String responsavelEmail;
+
     @Version
     @Column(nullable = false)
     private Long versao;
@@ -55,6 +70,11 @@ public class Aluno extends DoProfessor {
 
     public void atualizar(DadosAluno dados) {
         nome = dados.nome();
+        menorDeIdade = dados.menorDeIdade();
+        responsavelNome = dados.responsavelNome();
+        responsavelParentesco = dados.responsavelParentesco();
+        responsavelWhatsapp = dados.responsavelWhatsapp();
+        responsavelEmail = dados.responsavelEmail();
         whatsapp = dados.whatsapp();
         email = dados.email();
         nivel = dados.nivel();

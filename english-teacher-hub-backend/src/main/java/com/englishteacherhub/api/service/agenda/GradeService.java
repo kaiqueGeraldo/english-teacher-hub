@@ -122,11 +122,13 @@ public class GradeService {
     }
 
     private void validarImpacto(LocalDate desde, LocalDate ate, GradeSemanal anterior, GradeSemanal proposta) {
+        var sessoes = banco.sessoes(desde, ate);
+        var excecoes = suprimidas(sessoes);
         for (var regra : banco.regras(null)) {
-            var data = primeira(regra, desde, ate);
+            var data = primeiraAtiva(regra, desde, ate, excecoes);
             if (data != null) disponibilidade(proposta, data, regra.getInicio(), regra.getFim(), false);
         }
-        for (var aula : banco.sessoes(desde, ate)) {
+        for (var aula : sessoes) {
             if (!aula.ocupa()) continue;
             // Uma exceção já confirmada continua válida dentro dos limites diários.
             boolean excecao = anterior != null && !livre(anterior, aula.getData(), aula.getInicio(), aula.getFim());

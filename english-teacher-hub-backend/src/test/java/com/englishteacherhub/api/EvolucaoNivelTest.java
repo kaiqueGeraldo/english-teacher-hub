@@ -20,7 +20,7 @@ class EvolucaoNivelTest {
         when(aluno.getNivel()).thenReturn(Nivel.A1);
         when(aluno.getVersao()).thenReturn(0L);
         var dados = new DadosAluno("Teste", null, "a@example.test", nivel, "Teste", "#abcdef",
-                StatusAluno.ATIVO, null, null, 0L, null, null, registrar, " Marco ");
+                StatusAluno.ATIVO, null, null, 0L, null, null, registrar, " Marco ", false, null, null, null, null);
         new AlunoService(alunos, mock(ControleAgenda.class), historico).atualizar(id, dados);
         verify(aluno).atualizar(dados);
     }

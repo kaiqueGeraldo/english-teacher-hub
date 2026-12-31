@@ -76,6 +76,17 @@ public class AgendaRepository {
         return consulta.getResultList();
     }
 
+    public List<Sessao> ocupantesDaRegra(UUID regra, LocalDate desde, LocalDate ate) {
+        var query = consulta("""
+                from Sessao where professorId = :professor and recorrenciaId = :regra
+                and status in :estados and data >= :desde
+                """ + (ate == null ? "" : " and data < :ate") + " order by data", Sessao.class)
+                .setParameter("regra", regra).setParameter("desde", desde)
+                .setParameter("estados", List.of(Estado.AGENDADA, Estado.REALIZADA));
+        if (ate != null) query.setParameter("ate", ate);
+        return query.getResultList();
+    }
+
     public List<Sessao> proximas(LocalDate desde, int limite) {
         return consulta("""
                 from Sessao where professorId = :professor and data >= :desde and status = :estado order by data, inicio
@@ -121,6 +132,17 @@ public class AgendaRepository {
                 """, Sessao.class).setParameter("id", aluno).setParameter("estado", Estado.AGENDADA)
                 .setParameter("dia", agora.toLocalDate()).setParameter("hora", agora.toLocalTime())
                 .setMaxResults(1).getSingleResultOrNull();
+    }
+
+    public Set<Raiz> suprimidas(UUID aluno, LocalDate desde) {
+        var consulta = consulta("""
+                select recorrenciaId, data from Sessao where professorId = :professor
+                and recorrenciaId is not null and data >= :desde and status in :estados
+                """ + (aluno == null ? "" : " and alunoId = :aluno"), Raiz.class)
+                .setParameter("desde", desde)
+                .setParameter("estados", List.of(Estado.CANCELADA, Estado.REMARCADA));
+        if (aluno != null) consulta.setParameter("aluno", aluno);
+        return new HashSet<>(consulta.getResultList());
     }
 
     public Set<Raiz> raizes(UUID aluno, LocalDate desde, LocalDate ate) {

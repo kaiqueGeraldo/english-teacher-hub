@@ -36,6 +36,23 @@ final class Calendario {
         return inicio.isBefore(outroFim) && outroInicio.isBefore(fim);
     }
 
+    static Set<AgendaRepository.Raiz> suprimidas(List<Sessao> sessoes) {
+        var datas = new HashSet<AgendaRepository.Raiz>();
+        for (var aula : sessoes)
+            if (aula.getRecorrenciaId() != null && !aula.ocupa())
+                datas.add(new AgendaRepository.Raiz(aula.getRecorrenciaId(), aula.getData()));
+        return datas;
+    }
+
+    // Cada avanço consome uma exceção persistida, mesmo para uma série sem fim.
+    static LocalDate primeiraAtiva(Recorrencia regra, LocalDate desde, LocalDate ate,
+                                   Set<AgendaRepository.Raiz> suprimidas) {
+        var data = primeira(regra, desde, ate);
+        while (data != null && suprimidas.contains(new AgendaRepository.Raiz(regra.getId(), data)))
+            data = primeira(regra, data.plusWeeks(1), ate);
+        return data;
+    }
+
     // Primeiro dia comum entre a regra e [desde, ate). Limite nulo significa vigência aberta.
     static LocalDate primeira(Recorrencia regra, LocalDate desde, LocalDate ate) {
         var inicio = desde.isAfter(regra.getDesde()) ? desde : regra.getDesde();
@@ -46,8 +63,11 @@ final class Calendario {
     static void validar(Disponibilidade dados) {
         horario(dados.inicio(), dados.fim());
         exigir(dados.vigenteDesde() == null || dados.vigenteDesde().getDayOfWeek() == DayOfWeek.SUNDAY, "A grade deve começar no domingo.");
+        var quantidades = new HashMap<Integer, Integer>();
         var limites = new HashMap<Integer, LocalTime>();
         for (var faixa : dados.faixas().stream().sorted(Comparator.comparing(Trecho::inicio)).toList()) {
+            exigir(quantidades.merge(faixa.diaSemana(), 1, Integer::sum) <= 5,
+                    "Use no máximo cinco faixas por dia, incluindo intervalos e bloqueios.");
             horario(faixa.inicio(), faixa.fim());
             exigir(!faixa.inicio().isBefore(dados.inicio()) && !faixa.fim().isAfter(dados.fim()),
                     "As faixas devem ficar dentro dos limites diários.");

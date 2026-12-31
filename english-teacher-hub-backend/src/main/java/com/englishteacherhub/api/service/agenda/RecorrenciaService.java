@@ -58,6 +58,7 @@ public class RecorrenciaService {
         var versoes = grades.versoes(base.getDesde(), base.getAteExclusivo());
         var existentes = new ArrayList<>(banco.regras(null));
         var sessoes = banco.sessoes(base.getDesde(), base.getAteExclusivo());
+        var suprimidas = suprimidas(sessoes);
         var falhas = new ArrayList<ErroApi>();
         var mensagens = new ArrayList<String>();
         for (int i = 0; i < novas.size(); i++) {
@@ -65,7 +66,7 @@ public class RecorrenciaService {
             try {
                 horario(regra.getInicio(), regra.getFim());
                 grades.validarRegra(regra, versoes);
-                validarConflitos(regra, existentes, sessoes);
+                validarConflitos(regra, existentes, sessoes, suprimidas);
                 existentes.add(regra);
             } catch (ErroApi erro) {
                 if (!lote) throw erro;
@@ -79,11 +80,12 @@ public class RecorrenciaService {
         novas.forEach(banco::inserir);
     }
 
-    private void validarConflitos(Recorrencia regra, List<Recorrencia> existentes, List<Sessao> sessoes) {
+    private void validarConflitos(Recorrencia regra, List<Recorrencia> existentes, List<Sessao> sessoes,
+                                   Set<AgendaRepository.Raiz> suprimidas) {
         for (var outra : existentes) {
             if (regra.getDiaSemana() != outra.getDiaSemana()
                     || !cruza(regra.getInicio(), regra.getFim(), outra.getInicio(), outra.getFim())) continue;
-            var data = primeira(regra, outra.getDesde(), outra.getAteExclusivo());
+            var data = primeiraAtiva(outra, regra.getDesde(), regra.getAteExclusivo(), suprimidas);
             if (data != null) throw colisao(data, outra.getInicio(), outra.getFim());
         }
 
@@ -113,7 +115,7 @@ public class RecorrenciaService {
         var nova = new Recorrencia(null, anterior.getAlunoId(), dados.diaSemana(), dados.inicio(), dados.fim(),
                 dados.efetivaEm(), anterior.getAteExclusivo(), id);
         controle.ativo(anterior.getAlunoId());
-        cortar(anterior, dados.efetivaEm());
+        cortar(anterior, dados.efetivaEm(), false);
         reservar(List.of(nova), false);
         return new Mudanca(revisao, anterior, nova);
     }
@@ -123,24 +125,31 @@ public class RecorrenciaService {
         var agenda = controle.travar();
         var regra = controle.buscar(Recorrencia.class, id);
         long revisao = controle.avancar(agenda, dados.revisao());
-        cortar(regra, dados.efetivaEm());
+        cortar(regra, dados.efetivaEm(), true);
         return new RegraSalva(revisao, regra);
     }
 
-    private void cortar(Recorrencia regra, LocalDate data) {
-        exigir(data.isAfter(hoje()) && data.isAfter(regra.getDesde())
-                && (regra.getAteExclusivo() == null || data.isBefore(regra.getAteExclusivo())),
-                "Escolha uma data futura dentro da vigência e posterior ao início.");
+    private void cortar(Recorrencia regra, LocalDate data, boolean encerramento) {
+        var instante = agora();
+        boolean inicioValido = encerramento
+                ? !data.isBefore(ControleAgenda.corte(regra, instante))
+                : data.isAfter(instante.toLocalDate()) && data.isAfter(regra.getDesde());
+        exigir(inicioValido && (regra.getAteExclusivo() == null || data.isBefore(regra.getAteExclusivo())),
+                encerramento ? "Escolha uma data dentro da vigência que preserve as aulas já iniciadas."
+                        : "Escolha uma data futura dentro da vigência e posterior ao início.");
         if (banco.regras(regra.getAlunoId()).stream().anyMatch(r -> regra.getId().equals(r.getAnteriorId())))
             throw new ErroApi(CONFLICT, "ESTADO_INVALIDO", "Esta regra já possui uma sucessora.");
-        for (var aula : banco.sessoes(data, regra.getAteExclusivo()))
-            if (regra.getId().equals(aula.getRecorrenciaId()) && aula.ocupa()) {
-                if (aula.getStatus() == Estado.AGENDADA && banco.obter(Planejamento.class, aula.getId()) != null)
-                    throw conflito("PLANO_PENDENTE", "Remarque ou cancele a aula planejada antes de alterar o fixo.",
-                            aula.getData(), aula.getInicio(), aula.getFim());
+        var afetadas = banco.ocupantesDaRegra(regra.getId(), data, regra.getAteExclusivo());
+        var planejadas = banco.planejadas(afetadas);
+        for (var aula : afetadas) {
+            if (aula.getStatus() == Estado.AGENDADA && planejadas.contains(aula.getId()))
+                throw conflito("PLANO_PENDENTE", "Remarque ou cancele a aula planejada antes de alterar o fixo.",
+                        aula.getData(), aula.getInicio(), aula.getFim());
+            if (!encerramento || aula.getStatus() != Estado.AGENDADA)
                 throw conflito("ESTADO_INVALIDO", "Resolva a aula antes de alterar o fixo.",
                         aula.getData(), aula.getInicio(), aula.getFim());
-            }
+        }
+        afetadas.forEach(aula -> aula.cancelar("Encerramento do horário fixo"));
         regra.encerrar(data);
     }
 }

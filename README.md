@@ -33,7 +33,7 @@ Navegador → Next.js /api/* (BFF) → Spring Boot → PostgreSQL 17
 - **Acesso**. Contas novas e senhas redefinidas exigem troca em `/alterar-senha`. Até lá, só são permitidos consulta da identidade, troca e logout. A consulta da conta em cada requisição custa uma leitura e garante revogação imediata do acesso ao desativá-la. A reativação pode voltar a aceitar um JWT ainda válido.
 - **Frontend e BFF** em [Next.js 16 com App Router](english-teacher-hub-frontend/) e TypeScript. O BFF restringe rotas e métodos, valida a origem exata nas mutações e envia o JWT ao Spring como Bearer. O navegador recebe o JWT apenas no cookie `eth_session`, com `HttpOnly`, `SameSite=Lax`, `Path=/` e `Secure` em produção. A sessão dura 24 horas. Sair limpa o cookie, sem revogar tokens já emitidos.
 - **API** em [Java 21 e Spring Boot 4](english-teacher-hub-backend/). O servidor projeta as recorrências da semana e valida conflitos. As escritas usam lock pessimista na agenda e conferem a `revisao` dentro da transação. Isso serializa gravações, com trava independente para cada professor, e impede que uma tela desatualizada sobrescreva alterações.
-- **Persistência** com [Flyway V1–V7](english-teacher-hub-backend/src/main/resources/db/migration/) e Hibernate `ddl-auto: validate`. A extensão `btree_gist` permite restrições de exclusão por intervalo no PostgreSQL. O banco protege as sessões persistidas e a API também verifica as ocorrências projetadas.
+- **Persistência** com [Flyway V1–V8](english-teacher-hub-backend/src/main/resources/db/migration/) e Hibernate `ddl-auto: validate`. A extensão `btree_gist` permite restrições de exclusão por intervalo no PostgreSQL. O banco protege as sessões persistidas e a API também verifica as ocorrências projetadas.
 
 ## Execução local no Windows
 
@@ -125,13 +125,15 @@ try { npm.cmd run test:e2e } finally {
 }
 ```
 
-Para usar o Chrome instalado, defina `PLAYWRIGHT_CHANNEL=chrome` e dispense a instalação do Chromium. O [CI](.github/workflows/ci.yml) também verifica reinicialização, sete migrations e reaplicação da carga antes dos cenários desktop e celular.
+Para usar o Chrome instalado, defina `PLAYWRIGHT_CHANNEL=chrome` e dispense a instalação do Chromium. O [CI](.github/workflows/ci.yml) também verifica reinicialização, oito migrations e reaplicação da carga antes dos cenários desktop e celular.
+
+Para incluir a regressão de cancelamento e nova reserva, execute `npm run test:e2e -- contas.spec.ts` no frontend contra um banco descartável. Use `APP_ORIGIN` igual à origem local do Next, `HUB_E2E_CONTAS=1` e as variáveis `PROFESSOR_EMAIL` e `PROFESSOR_PASSWORD` de um ADMIN de teste que já concluiu a troca obrigatória. A suíte cria contas e agendas fictícias. Para o primeiro acesso use `bootstrap.spec.ts` separadamente em localhost:3317, com um banco novo para cada projeto e a senha inicial em `HUB_BOOTSTRAP_TESTE`.
 
 ## Produção e CI/CD seletivo
 
 O [workflow](.github/workflows/ci.yml) verifica os dois diretórios de aplicação. Pull requests executam apenas CI. Um push na `main` publica somente os módulos alterados após aprovação de toda a CI selecionada. Mudanças restritas à raiz, documentação ou `.github/` não disparam publicação. Em **Actions → CI/CD → Run workflow**, escolha `main` e marque `deploy_backend`, `deploy_frontend` ou ambos. Outras referências executam apenas a CI selecionada. Sem seleção, nenhum módulo é testado ou publicado.
 
-A CI da API usa Temurin 21, Maven e Testcontainers PostgreSQL 17. A da interface usa Node 24, instalação pelo lockfile, lint, tipos, testes e build. O [teste integrado](.github/integracao.sh) roda uma vez por execução com módulos selecionados, mesmo que precise compilar o outro módulo. Ele verifica V1–V7 no banco, reinício, carga fictícia e Playwright.
+A CI da API usa Temurin 21, Maven e Testcontainers PostgreSQL 17. A da interface usa Node 24, instalação pelo lockfile, lint, tipos, testes e build. O [teste integrado](.github/integracao.sh) roda uma vez por execução com módulos selecionados, mesmo que precise compilar o outro módulo. Ele verifica V1–V8 no banco, reinício, carga fictícia e Playwright.
 
 Só módulos fora do escopo admitem jobs `skipped`. Quando ambos são selecionados, a Vercel aguarda a CI dos dois módulos e o [deploy da Railway](https://docs.railway.com/cli/up). A CLI deve sair com código zero e emitir `{"status":"success"}` como último evento do próprio deploy após a verificação de prontidão. Ao atualizar a CLI, confira esse formato. Se a Vercel falhar, a nova API continua ativa. Mantenha compatibilidade com a interface anterior e repita apenas o frontend depois da correção.
 
@@ -197,3 +199,40 @@ Redirecione aliases para a origem canônica. Mantenha essas variáveis sem `NEXT
 ## Documentação
 
 [Arquitetura e modelo de dados](docs/ARCHITECTURE.md) · [Contrato da API](docs/API_CONTRACT.md) · [Histórico de implementação e validações](docs/TASKS.md)
+
+## Backup diário e restauração
+
+O [workflow de backup](.github/workflows/backup-postgres.yml) roda na main às 06h UTC (03h em Brasília) ou manualmente em Actions → Backup PostgreSQL → Run workflow. No ambiente Production, configure os secrets abaixo. Restrições de aprovação do ambiente também se aplicam ao agendamento.
+
+- `PROD_DATABASE_URL` deve ser uma URL PostgreSQL acessível ao runner, com usuário de leitura que possa exportar o banco inteiro. O endereço privado da Railway exige conectividade privada. Use transporte protegido.
+- `BACKUP_ENCRYPTION_PASSPHRASE` deve ser uma frase secreta longa, aleatória, de uma linha. Guarde uma cópia em cofre separado e preserve versões antigas até expirar o último backup correspondente.
+- Para a cópia adicional, configure juntos `R2_BUCKET_NAME`, `R2_ENDPOINT` (HTTPS), `R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY`. Com qualquer um ausente, apenas o Artifact será criado. Configure a retenção do bucket separadamente.
+
+O Artifact contém apenas o dump criptografado e expira em 30 dias. Após configurar, dispare uma execução manual e ensaie a recuperação. Baixe o Artifact de uma execução confiável e extraia o ZIP em diretório privado. AES-CBC não autentica o arquivo. Confira a procedência e o digest do Artifact antes de restaurar.
+
+Em Bash com OpenSSL e cliente PostgreSQL 17, entre nesse diretório. Use como destino um **banco vazio e isolado**, com permissão para instalar btree_gist. O bloco solicita os segredos sem eco e remove o dump em claro ao sair.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  read -rsp 'Frase secreta do backup: ' BACKUP_ENCRYPTION_PASSPHRASE
+  echo
+  read -rsp 'URL PostgreSQL do banco vazio: ' RESTORE_DATABASE_URL
+  echo
+  export BACKUP_ENCRYPTION_PASSPHRASE
+  : "${RESTORE_DATABASE_URL:?Destino obrigatório}"
+  dump=$(mktemp)
+  trap 'rm -f -- "$dump"' EXIT
+  openssl enc -d -aes-256-cbc -pbkdf2 -salt -iter 600000 -md sha256 \
+    -pass env:BACKUP_ENCRYPTION_PASSPHRASE -in teacher-hub.dump.enc -out "$dump"
+  unset BACKUP_ENCRYPTION_PASSPHRASE
+  pg_restore --list "$dump" >/dev/null
+  pg_restore --single-transaction --exit-on-error --no-owner --no-privileges \
+    --dbname="$RESTORE_DATABASE_URL" "$dump"
+  psql "$RESTORE_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+    -c 'SELECT version, success FROM flyway_schema_history ORDER BY installed_rank'
+)
+```
+
+Confira versões, contagens de contas, alunos e sessões e o acesso por professor antes de redirecionar a aplicação. O dump exclui proprietários e privilégios. Reaplique as permissões do ambiente de destino.

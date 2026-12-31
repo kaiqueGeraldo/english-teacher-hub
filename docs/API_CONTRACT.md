@@ -1,4 +1,4 @@
-# Teacher Hub · Contrato da API e do BFF na v2.0.0
+# Teacher Hub · Contrato da API e do BFF na v2.1 (Parte 1)
 
 ## Transporte e respostas
 
@@ -26,6 +26,11 @@ Conta ausente ou inativa recebe 401. Com troca pendente, somente GET /auth/me, P
 | POST /admin/usuarios | nome (até 120), email (até 254, único sem distinguir caixa), senhaTemporaria e papel opcional (padrão PROFESSOR) → 201 identidade com troca obrigatória. Email repetido gera 409 |
 | PATCH /admin/usuarios/{id}/status | ativo booleano → 204. Desativar a própria conta ou o último ADMIN ativo gera 409 |
 | POST /admin/usuarios/{id}/redefinir-senha | senhaTemporaria → 204, exige troca no próximo acesso |
+
+| PATCH /admin/usuarios/{id}/assinatura | plano e valorMensal obrigatórios, proximoVencimento e observacaoCobranca opcionais (ausência limpa). Só para professor, 204 |
+| POST /admin/usuarios/{id}/registrar-pagamento | Corpo opcional com proximoVencimento. Só para professor, 204 |
+
+Somente ADMIN acessa cobrança. POST de professor aceita os mesmos campos da assinatura, todos opcionais. plano padrão PADRAO (39,90), FUNDADOR (29,90) ou ISENTO (zero). Valor não negativo com até oito inteiros e duas casas. ADMIN é isento. ISENTO zera valor e vencimento. Registrar pagamento de isento retorna 409 ISENTO. As duas novas mutações retornam 404 para conta administrativa. Observação até 300 caracteres. GET retorna também esses campos, ultimoPagamentoEm (instante), situacaoCobranca (ISENTO, SEM_VENCIMENTO, EM_ATRASO, VENCE_EM_BREVE de hoje até cinco dias inclusive, EM_DIA) e vencimentoSugerido. Pagamento grava o instante atual e usa a data informada ou a sugestão de um mês civil após o maior entre hoje em São Paulo e o vencimento existente. A cobrança nunca muda o acesso.
 
 O primeiro ADMIN provisionado pelo servidor recebe precisaTrocarSenha=true. A senha de bootstrap exige pelo menos 12 caracteres e até 72 bytes UTF-8. Reiniciar a API não altera contas existentes.
 
@@ -61,7 +66,7 @@ Busca parcial por `nome` sem distinguir maiúsculas, ordenação por nome e id. 
 | DELETE /alunos/{alunoId}/evolucoes-nivel/{evolucaoId} | 204 sem alterar o nível atual. 404 se o registro não existir ou pertencer a outro aluno. Excluir o aluno remove seus marcos em cascata |
 | GET /alunos/{id}/historico | Query page, size e status opcional (REALIZADA, AGENDADA, CANCELADA ou REMARCADA). Filtrar antes de paginar. Total corresponde ao filtro mesmo em páginas vazias. Retornar plano, registro, motivo e referências de remarcação |
 
-Dados obrigatórios de aluno incluem nome, nivel (A1, A2, B1, B2, C1, C2), objetivo, cor hexadecimal #RRGGBB e status (ATIVO, PAUSADO, INATIVO). Exigir pelo menos um contato entre whatsapp e email. observacoes e observacoesCombinado são textos opcionais. Só ATIVO pode receber novas aulas ou regras. Ver política de transição na arquitetura.
+Dados obrigatórios de aluno incluem nome, nivel (A1, A2, B1, B2, C1, C2), objetivo, cor hexadecimal #RRGGBB e status (ATIVO, PAUSADO, INATIVO). menorDeIdade (padrão false) exige responsavelNome (120) e responsavelWhatsapp (E.164) ou responsavelEmail (160). responsavelParentesco (60) é opcional. Para menores, contatos próprios são opcionais. Para adultos, exigir whatsapp ou email próprio e limpar os quatro campos do responsável. Os campos acompanham o aluno na lista e no perfil e ficam fora da exportação de vagas. observacoes e observacoesCombinado são textos opcionais. Só ATIVO pode receber novas aulas ou regras. Ver política de transição na arquitetura.
 
 ## Início
 
@@ -73,7 +78,7 @@ Dados obrigatórios de aluno incluem nome, nivel (A1, A2, B1, B2, C1, C2), objet
 
 ## Agenda e acompanhamento
 
-As listas de grades e recorrências retornam `{revisao, itens}`. Recursos individuais vêm junto com `revisao` na chave `grade`, `recorrencia` ou `sessao`. Alteração de fixo retorna `anterior` e `nova`, remarcação retorna `origem` e `destino`. Semana inclui `hoje` no fuso de negócio. Para contas sem grade, `grade` é nula e os dias têm blocos vazios. A proposta inicial usa `POST /grades` com vigência solicitada no domingo da semana atual. Na primeira confirmação, o servidor grava vigenteDesde=2019-12-29 para permitir avulsas retroativas dentro dos limites diários. Versões existentes permanecem inalteradas. Cada bloco sem aula dura 30 minutos. Um bloco AULA abrange a sessão inteira na chave `sessao`.
+As listas de grades e recorrências retornam `{revisao, itens}`. Recursos individuais vêm junto com `revisao` na chave `grade`, `recorrencia` ou `sessao`. Alteração de fixo retorna `anterior` e `nova`, remarcação retorna `origem` e `destino`. Semana inclui `hoje` no fuso de negócio. Para contas sem grade, `grade` é nula e os dias têm blocos vazios. A proposta inicial usa `POST /grades` com vigência solicitada no domingo da semana atual. Na primeira confirmação, o servidor grava vigenteDesde=2019-12-29 para permitir avulsas retroativas dentro dos limites diários. Versões existentes permanecem inalteradas. A gravação aceita no máximo cinco faixas por dia, incluindo intervalos e bloqueios. Cada bloco sem aula dura 30 minutos. Um bloco AULA abrange a sessão inteira na chave `sessao`.
 
 Consultas de agenda incluem revisao numérica. POST e PUT desta seção recebem revisao no corpo e retornam a nova revisao junto ao recurso. Após sucesso recarregar semana e perfil afetados. Em conflito manter dados digitados e oferecer atualização somente para 409 VERSAO_DESATUALIZADA. Sem reenvio automático.
 
@@ -85,11 +90,11 @@ Consultas de agenda incluem revisao numérica. POST e PUT desta seção recebem 
 | POST /grades | vigenteDesde opcional (domingo atual por padrão), inicio, fim, faixas completas com diaSemana, inicio, fim e tipo LIVRE, INTERVALO ou BLOQUEADO → grade. Na semana atual reutiliza a versão do domingo ou cria uma sem alterar semanas anteriores. Com base existente é possível agendar um domingo futuro ainda livre |
 | PUT /grades/{id} | Mesmos dados. Editar só versão futura sem mudar vigenteDesde → grade |
 | DELETE /grades/{id} | Query revisao obrigatória → 204. Exclui versão futura ou do domingo atual com antecessora. Preserva histórico e base única. Sob trava, valida a disponibilidade anterior até a próxima versão exclusiva. 409 se revisão obsoleta, versão protegida ou conflito com fixo ou aula ocupante (data, início, fim e motivo). Recarregar após sucesso |
-| GET /recorrencias | Query alunoId opcional e futuras=true opcional para trazer apenas regras com ocorrência futura → itens com regras e vigências |
+| GET /recorrencias | Query alunoId opcional e futuras=true opcional para trazer apenas regras com ocorrência futura não cancelada nem remarcada → itens com regras e vigências |
 | POST /recorrencias | alunoId, diaSemana, inicio, fim, desde e ateExclusivo opcional → regra com id |
-| POST /recorrencias/lote | revisao, alunoId, desde, ateExclusivo opcional e itens (1 a 7 horários com diaSemana, inicio, fim) → 201 {revisao, itens} com regras independentes. Uma única revisão. Qualquer erro desfaz tudo e a mensagem indica o item, o dia da semana e o horário de cada item inválido na validação de negócio. O código HTTP e o código de erro seguem a primeira falha |
+| POST /recorrencias/lote | revisao, alunoId, desde, ateExclusivo opcional e itens (1 a 7 horários com diaSemana, inicio, fim) → 201 {revisao, itens} com regras independentes. Cancelamentos e origens remarcadas liberam a data para outra regra, mantendo conflitos nas demais ocorrências. Uma única revisão. Qualquer erro desfaz tudo e a mensagem indica o item, o dia da semana e o horário de cada item inválido na validação de negócio. O código HTTP e o código de erro seguem a primeira falha |
 | POST /recorrencias/{id}/alteracoes | efetivaEm, diaSemana, inicio, fim → regra anterior encerrada e nova regra com anteriorId, herdando limite final |
-| POST /recorrencias/{id}/encerramento | efetivaEm → regra encerrada em limite exclusivo |
+| POST /recorrencias/{id}/encerramento | revisao e efetivaEm a partir do início (inclusive a primeira aula, nunca antes de hoje ou sobre uma aula já iniciada hoje) → limite exclusivo mesmo sem fim anterior. Cancela raízes agendadas sem plano desde o corte. Plano pendente bloqueia tudo com 409 PLANO_PENDENTE |
 | POST /sessoes | alunoId, data, inicio, fim, permitirForaDaGrade opcional (false por padrão) → sessão avulsa |
 | GET /sessoes/{ref} | Sessão completa, plano e registro opcionais |
 | POST /sessoes/{ref}/cancelamento | revisao e motivo opcional → sessão CANCELADA |

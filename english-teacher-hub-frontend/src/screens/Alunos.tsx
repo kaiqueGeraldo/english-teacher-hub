@@ -100,8 +100,15 @@ function Linha({ aluno, abrir, excluir }: { aluno: Aluno; abrir: (acao: Acao) =>
     <td><div className="flex items-center gap-3">
       <span aria-hidden className="avatar" style={{ backgroundColor: aluno.cor + "24", borderColor: aluno.cor }}>{iniciais(aluno.nome)}</span>
       <Link className="underline" href={"/alunos/" + aluno.id}><strong>{aluno.nome}</strong></Link>
+      {aluno.menorDeIdade && <span className="chip">Menor</span>}
     </div></td>
-    <td className="muted"><div>{aluno.email}</div><div>{aluno.whatsapp && formatarTelefone(aluno.whatsapp)}</div></td>
+    <td className="muted">
+      {aluno.menorDeIdade && !aluno.email && !aluno.whatsapp && <>
+        <strong>Responsável</strong>
+        <div>{aluno.responsavelEmail}</div>
+        <div>{aluno.responsavelWhatsapp && formatarTelefone(aluno.responsavelWhatsapp)}</div>
+      </>}
+      <div>{aluno.email}</div><div>{aluno.whatsapp && formatarTelefone(aluno.whatsapp)}</div></td>
     <td><span className="nivel">{aluno.nivel}</span></td>
     <td><span className={`status ${aluno.status}`}>{situacoes[aluno.status]}</span></td>
     <td><div className="flex justify-end gap-1">

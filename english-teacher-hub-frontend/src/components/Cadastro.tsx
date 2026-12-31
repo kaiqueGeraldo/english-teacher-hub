@@ -11,13 +11,16 @@ import { WhatsApp } from "./WhatsApp";
 
 export type Acao = { tipo: "novo" } | { tipo: "editar"; aluno: Aluno };
 const campos = {
+  menorDeIdade: "Aluno menor de idade", responsavelNome: "Nome do responsável",
+  responsavelParentesco: "Parentesco", responsavelEmail: "E-mail do responsável", responsavelWhatsapp: "WhatsApp do responsável",
   nome: "Nome", email: "E-mail", whatsapp: "WhatsApp", objetivo: "Objetivo", cor: "Cor",
   nivel: "Nível", status: "Status", observacoes: "Observações", observacoesCombinado: "Combinados",
 };
 const chaves = Object.keys(campos) as (keyof DadosAluno)[];
 
 function ler(dados: FormData) {
-  return Object.fromEntries(chaves.map(key => [key, String(dados.get(key)).trim() || null])) as DadosAluno;
+  return Object.fromEntries(chaves.map(key => [key,
+    key === "menorDeIdade" ? dados.has(key) : String(dados.get(key) ?? "").trim() || null])) as DadosAluno;
 }
 
 function MudancaNivel() {
@@ -34,6 +37,7 @@ function MudancaNivel() {
 
 export function Cadastro({ acao, concluir: finalizar }: { acao: Acao; concluir: (texto?: string) => void }) {
   const original = acao.tipo === "novo" ? undefined : acao.aluno;
+  const [menor, marcarMenor] = useState(!!original?.menorDeIdade);
   const [nivel, selecionarNivel] = useState<string>(original?.nivel ?? niveis[0]);
   const [atual, atualizar] = useState(original);
   const [erro, informar] = useState("");
@@ -69,7 +73,11 @@ export function Cadastro({ acao, concluir: finalizar }: { acao: Acao; concluir: 
     if (!dados.whatsapp && form.get("telefoneNacional"))
       return informar("Confira o WhatsApp para o país selecionado.");
     if (!dados.nome || !dados.objetivo) return informar("Informe nome e objetivo.");
-    if (!dados.email && !dados.whatsapp) return informar("Informe um e-mail ou WhatsApp.");
+    if (menor && !dados.responsavelWhatsapp && form.get("telefoneResponsavel"))
+      return informar("Confira o WhatsApp do responsável.");
+    if (menor && (!dados.responsavelNome || (!dados.responsavelEmail && !dados.responsavelWhatsapp)))
+      return informar("Informe o nome e pelo menos um contato do responsável.");
+    if (!menor && !dados.email && !dados.whatsapp) return informar("Informe um e-mail ou WhatsApp.");
     return executar(async () => {
       let revisao: number | undefined;
       if (atual && dados.status !== "ATIVO" && dados.status !== atual.status) {
@@ -104,9 +112,26 @@ export function Cadastro({ acao, concluir: finalizar }: { acao: Acao; concluir: 
       </div>
       <fieldset disabled={ocupado} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <CampoTexto nome="nome" titulo="Nome" valor={original?.nome} amplo />
-        <p className="col-span-full muted">Informe pelo menos uma forma de contato.</p>
-        <CampoTexto nome="email" titulo="E-mail" valor={original?.email} amplo />
-        <WhatsApp original={original?.whatsapp} />
+        <label className="opcao-nivel col-span-full">
+          <input type="checkbox" name="menorDeIdade" checked={menor} onChange={e => marcarMenor(e.target.checked)} />
+          Aluno menor de idade
+        </label>
+        {menor && <fieldset className="cartao col-span-full grid gap-3 sm:grid-cols-2">
+          <legend className="font-semibold">Dados do responsável</legend>
+          <label>Nome do responsável *<input required name="responsavelNome" maxLength={120}
+            defaultValue={original?.responsavelNome ?? ""} /></label>
+          <label>Parentesco<input name="responsavelParentesco" maxLength={60} placeholder="Mãe, pai, avó…"
+            defaultValue={original?.responsavelParentesco ?? ""} /></label>
+          <p className="muted col-span-full">Informe WhatsApp ou e-mail do responsável.</p>
+          <WhatsApp responsavel original={original?.responsavelWhatsapp} />
+          <label className="col-span-full">E-mail do responsável<input type="email" name="responsavelEmail"
+            maxLength={160} defaultValue={original?.responsavelEmail ?? ""} /></label>
+        </fieldset>}
+        <div className="col-span-full grid gap-2">
+          <p className="muted">{menor ? "Contatos do aluno (opcionais)" : "Informe pelo menos uma forma de contato."}</p>
+          <CampoTexto nome="email" titulo="E-mail" valor={original?.email} amplo />
+          <WhatsApp original={original?.whatsapp} />
+        </div>
         <div className="col-span-full flex gap-3">
           <label className="flex-1">Nível<select name="nivel" value={nivel} onChange={e => selecionarNivel(e.target.value)}>
             {niveis.map(n => <option key={n}>{n}</option>)}
@@ -126,7 +151,7 @@ export function Cadastro({ acao, concluir: finalizar }: { acao: Acao; concluir: 
         {recente ? <>
           <p>Valores alterados no servidor desde que você abriu o cadastro:</p>
           <ul>{chaves.filter(k => atual[k] !== recente[k]).map(k =>
-            <li key={k}>{campos[k]}: {recente[k] || "Em branco"}</li>)}</ul>
+            <li key={k}>{campos[k]}: {k === "menorDeIdade" ? (recente[k] ? "Sim" : "Não") : recente[k] || "Em branco"}</li>)}</ul>
           <p>Confira os campos acima. Ao salvar, o formulário substituirá a versão no servidor.</p>
           <button type="button" className="neutro" onClick={() => {
             atualizar(recente);

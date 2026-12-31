@@ -35,8 +35,15 @@ export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props)
   const [data, setData] = useState(op.tipo === "nova" ? op.data : hojeSP());
   const [dia, setDia] = useState(regra?.diaSemana ?? diaISO(data));
   const [ate, setAte] = useState("");
-  const minimo = deslocar(regra && regra.desde > semana.hoje ? regra.desde : semana.hoje, 1);
-  const [corte, setCorte] = useState(aula && aula.data > minimo ? aula.data : minimo);
+  const { hoje, horaAtual } = useRelogioSP();
+  const inicioRegra = regra && regra.desde > semana.hoje ? regra.desde : semana.hoje;
+  const hojeAntesDaAula = regra && regra.diaSemana === diaISO(semana.hoje) && regra.inicio > horaAtual;
+  const minimoEncerrar = inicioRegra > semana.hoje || hojeAntesDaAula ? inicioRegra : deslocar(semana.hoje, 1);
+  const minimo = modo === "encerrar" ? minimoEncerrar : deslocar(inicioRegra, 1);
+  const [alteracao, setAlteracao] = useState<string>();
+  const [encerramento, setEncerramento] = useState<string>();
+  const corte = (modo === "encerrar" ? encerramento : alteracao) ?? (aula && aula.data >= minimo ? aula.data : minimo);
+  const setCorte = modo === "encerrar" ? setEncerramento : setAlteracao;
   const base = op.tipo === "nova" ? op.horario : aula ?? regra ?? grade;
   const [horario, setHorario] = useState({ inicio: base.inicio, fim: base.fim });
   const [extras, setExtras] = useState<HorarioFixo[]>([]);
@@ -65,7 +72,6 @@ export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props)
   }, [ref, aula?.status, semana.revisao]);
   const acompanhamento = modo === "planejar" || modo === "registrar";
   const agendada = (detalhe ?? aula)?.status === "AGENDADA";
-  const { hoje, horaAtual } = useRelogioSP();
   const futura = modo === "registrar" && agendada && aula &&
     (aula.data > hoje || (aula.data === hoje && aula.inicio > horaAtual));
   const pontual = modo === "remarcar" || modo === "avulsa";
@@ -135,7 +141,7 @@ export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props)
       if (!await confirmar({
         title: cancelar ? "Cancelar aula?" : "Encerrar horário fixo?",
         description: cancelar ? "O horário será liberado apenas nesta data." :
-          "As aulas deste fixo deixarão de ser geradas a partir de " + brasileira(corte) + ".",
+          "As aulas futuras deste fixo sem planejamento serão removidas da agenda a partir de " + brasileira(corte) + ".",
         cancelLabel: "Voltar", confirmLabel: cancelar ? "Confirmar cancelamento" : "Confirmar encerramento",
         variant: "danger",
       })) return;
@@ -211,7 +217,8 @@ export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props)
         {modo === "fixa" && <label>Último dia de aula (opcional)
           <input type="date" min={data} value={ate} onChange={e => setAte(e.target.value)} /></label>}
         {(modo === "alterar" || modo === "encerrar") && <label>A partir de
-          <input type="date" min={minimo} value={corte} required onChange={e => setCorte(e.target.value)} /></label>}
+          <input type="date" min={minimo} max={regra?.ateExclusivo ? deslocar(regra.ateExclusivo, -1) : undefined}
+            value={corte} required onChange={e => { limpar(); setCorte(e.target.value); }} /></label>}
         {modo === "alterar" && <label>Dia da semana<select value={dia} onChange={e => setDia(Number(e.target.value))}>
           {dias.map((d, i) => <option key={d} value={i || 7}>{d}</option>)}
         </select></label>}
@@ -242,8 +249,10 @@ export function EditorAgenda({ op, painel, fechar: concluir, atualizar }: Props)
           <p role="status">Esta aula possui planejamento salvo. Se quiser mover para outro horário mantendo o plano, use Remarcar.</p>}
         {(modo === "cancelar" || modo === "remarcar") &&
           <CampoTexto key={modo} titulo="Motivo (opcional)" nome="motivo" />}
-        {modo === "encerrar" && <p>As aulas deste fixo deixam de ser geradas a partir da data escolhida.</p>}
-        {erro && <div role="alert">{erro.message}
+        {modo === "encerrar" && <p>O encerramento inclui a data escolhida. Aulas anteriores ficam no histórico.</p>}
+        {erro && <div role="alert">{erro.codigo === "PLANO_PENDENTE"
+          ? "Há uma aula com planejamento. Abra a aula indicada e remarque para manter o plano ou cancele a aula. Depois, tente novamente."
+          : erro.message}
           {erro.conflitos?.map((c, i) => <p key={i}>{brasileira(c.data)} · {c.inicio} – {c.fim}</p>)}
           {!antigo && (erro.status === 409 || (modo === "fixa" && erro.status === 422)) && <p>Nada foi salvo. Confira os dados e tente novamente.</p>}
           {erro.status === 409 && antigo && <button type="button" className="neutro" onClick={revisar}>

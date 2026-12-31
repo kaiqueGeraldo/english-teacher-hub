@@ -20,19 +20,21 @@ public interface ProfessorRepository extends JpaRepository<Professor, UUID> {
 
     @Query("""
             select new com.englishteacherhub.api.domain.professor.DadosConta$Resumo(
-                p.id, p.nome, p.email, p.papel, p.ativo, p.precisaTrocarSenha, p.criadoEm, count(a.id))
+                p.id, p.nome, p.email, p.papel, p.ativo, p.precisaTrocarSenha, p.criadoEm, count(a.id),
+                p.plano, p.valorMensal, p.proximoVencimento, p.ultimoPagamentoEm, p.observacaoCobranca)
             from Professor p left join Aluno a on a.professorId = p.id
             where (:papel is null or p.papel = :papel) and (:ativo is null or p.ativo = :ativo)
               and (locate(lower(:busca), lower(p.nome)) > 0 or locate(lower(:busca), lower(p.email)) > 0)
-            group by p.id, p.nome, p.email, p.papel, p.ativo, p.precisaTrocarSenha, p.criadoEm
+            group by p.id, p.nome, p.email, p.papel, p.ativo, p.precisaTrocarSenha, p.criadoEm,
+                p.plano, p.valorMensal, p.proximoVencimento, p.ultimoPagamentoEm, p.observacaoCobranca
             order by p.nome, p.id
             """)
     List<DadosConta.Resumo> listar(Papel papel, Boolean ativo, String busca);
 
     @Modifying
     @Query(value = """
-            insert into professor (nome, email, senha_hash, papel, precisa_trocar_senha)
-            values ('Administrador', ?1, ?2, 'ADMIN', true) on conflict do nothing
+            insert into professor (nome, email, senha_hash, papel, precisa_trocar_senha, plano)
+            values ('Administrador', ?1, ?2, 'ADMIN', true, 'ISENTO') on conflict do nothing
             """, nativeQuery = true)
     void provisionar(String email, String hash);
 }

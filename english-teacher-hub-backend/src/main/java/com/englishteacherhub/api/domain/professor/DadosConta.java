@@ -1,7 +1,8 @@
 package com.englishteacherhub.api.domain.professor;
 
 import jakarta.validation.constraints.*;
-import java.time.Instant;
+import java.time.*;
+import java.math.BigDecimal;
 import java.util.UUID;
 
 public final class DadosConta {
@@ -14,13 +15,31 @@ public final class DadosConta {
     }
 
     public record Resumo(UUID id, String nome, String email, Papel papel, boolean ativo,
-                         boolean precisaTrocarSenha, Instant criadoEm, long totalAlunos) {}
+                         boolean precisaTrocarSenha, Instant criadoEm, long totalAlunos,
+                         Plano plano, BigDecimal valorMensal, LocalDate proximoVencimento,
+                         Instant ultimoPagamentoEm, String observacaoCobranca) {
+        public Plano.Situacao getSituacaoCobranca() {
+            return plano.situacao(proximoVencimento, Plano.hoje(Instant.now()));
+        }
+
+        public LocalDate getVencimentoSugerido() {
+            return Plano.avancar(proximoVencimento, Plano.hoje(Instant.now()));
+        }
+    }
+
+    public record Assinatura(@NotNull Plano plano, @NotNull @PositiveOrZero @Digits(integer = 8, fraction = 2) BigDecimal valorMensal,
+                             LocalDate proximoVencimento, @Size(max = 300) String observacaoCobranca) {}
+
+    public record Pagamento(LocalDate proximoVencimento) {}
 
     public record Cadastro(@NotBlank @Size(max = 120) String nome,
                            @NotBlank @Email @Size(max = 254) String email,
-                           @NotBlank @Size(min = 8) String senhaTemporaria, Papel papel) {
+                           @NotBlank @Size(min = 8) String senhaTemporaria, Papel papel,
+                           Plano plano, @PositiveOrZero @Digits(integer = 8, fraction = 2) BigDecimal valorMensal,
+                           LocalDate proximoVencimento, @Size(max = 300) String observacaoCobranca) {
         public Cadastro {
             if (papel == null) papel = Papel.PROFESSOR;
+            if (plano == null) plano = Plano.PADRAO;
         }
         @Override public String toString() { return "Cadastro[oculto]"; }
     }

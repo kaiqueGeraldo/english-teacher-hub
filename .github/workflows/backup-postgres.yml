@@ -1,0 +1,84 @@
+name: Backup PostgreSQL
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: Production
+    timeout-minutes: 30
+    steps:
+      - name: Instalar cliente PostgreSQL 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! grep -qs "apt.postgresql.org/pub/repos/apt" /etc/apt/sources.list.d/*; then
+            curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc |
+              sudo tee /usr/share/keyrings/pgdg.asc >/dev/null
+            echo "deb [signed-by=/usr/share/keyrings/pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" |
+              sudo tee /etc/apt/sources.list.d/teacher-hub-pgdg.list >/dev/null
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Exportar, verificar e criptografar
+        shell: bash
+        env:
+          PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${PROD_DATABASE_URL:?Configure PROD_DATABASE_URL}"
+          : "${BACKUP_ENCRYPTION_PASSPHRASE:?Configure BACKUP_ENCRYPTION_PASSPHRASE}"
+          dump=$(mktemp "$RUNNER_TEMP/teacher-hub.XXXXXXXX")
+          trap 'rm -f -- "$dump"' EXIT
+          bin=/usr/lib/postgresql/17/bin
+          if ! "$bin/pg_dump" --format=custom --no-owner --no-privileges --no-password \
+            --dbname="$PROD_DATABASE_URL" --file="$dump" 2>/dev/null; then
+            echo "::error::Falha no pg_dump. Confira conexão e permissões."
+            exit 1
+          fi
+          test -s "$dump"
+          "$bin/pg_restore" --list "$dump" >/dev/null
+          openssl enc -aes-256-cbc -pbkdf2 -salt -iter 600000 -md sha256 \
+            -pass env:BACKUP_ENCRYPTION_PASSPHRASE -in "$dump" -out "$RUNNER_TEMP/teacher-hub.dump.enc"
+          test -s "$RUNNER_TEMP/teacher-hub.dump.enc"
+
+      - name: Guardar apenas o arquivo criptografado
+        uses: actions/upload-artifact@v4
+        with:
+          name: teacher-hub-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/teacher-hub.dump.enc
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Verificar configuração opcional do R2
+        id: destino
+        env:
+          CONFIGURADO: ${{ secrets.R2_BUCKET_NAME != '' && secrets.R2_ENDPOINT != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
+        run: echo "r2=$CONFIGURADO" >> "$GITHUB_OUTPUT"
+
+      - name: Copiar arquivo criptografado para R2
+        if: steps.destino.outputs.r2 == 'true'
+        env:
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          aws s3 cp "$RUNNER_TEMP/teacher-hub.dump.enc" \
+            "s3://$R2_BUCKET_NAME/teacher-hub/$(date -u +%F)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.dump.enc" \
+            --endpoint-url "$R2_ENDPOINT" --only-show-errors 2>/dev/null || {
+              echo "::error::Falha na cópia para R2."
+              exit 1
+            }
