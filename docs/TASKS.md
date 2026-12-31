@@ -1,5 +1,20 @@
 # Teacher Hub · Entregas e verificações
 
+## v2.1 · Parte 2 · Implementação local
+
+- V9 cria aluno_documento com FK composta por titular e aluno. V1–V8 preservadas. CI e integração exigem nove migrations. Upload com cotas, validação de assinatura, compensação, listagem, download privado e exclusão. Inativação preserva os arquivos. Exclusão permanente do aluno exige removê-los antes.
+- Na Railway, configurar STORAGE_PROVIDER=s3, STORAGE_S3_ENDPOINT, STORAGE_S3_BUCKET, STORAGE_S3_ACCESS_KEY, STORAGE_S3_SECRET_KEY e STORAGE_S3_REGION=auto antes do deploy. Usar bucket privado dedicado. O [README](../README.md#documentos-do-aluno-na-v21) descreve cotas, armazenamento local e backup.
+- BFF com repasse de multipart e stream de download. Perfil com abas e modal de documento. Listagem administrativa responsiva com ação rápida Assinatura e menu por conta. Mantidos filtros e indicadores.
+
+### Verificações da Parte 2
+
+- JDK 21 isolado na sessão, Maven package offline após baixar o SDK, seleção `-Dtest=*Test,!*IntegracaoTest`. JAR gerado, 60 testes unitários e MVC aprovados. Conferidos no JAR a V9 e os módulos s3 e url-connection-client, sem apache-client ou netty-nio-client.
+- Node 24.18.0, npm run lint, npm run typecheck, npm test (97 testes em 10 arquivos) e npm run build aprovados. Git diff --check limpo.
+- Em 31/12/2026, Maven verify com JDK 21 isolado e Testcontainers PostgreSQL 17.11 aprovou os 101 testes, incluindo 41 de integração, sem falhas ou casos ignorados. Flyway aplicou V1–V9 em banco vazio e V9 sobre V8 com dados legados. Hibernate validate passou. Cobertos ciclo de documentos, inativação, bloqueio de exclusão, isolamento entre professores e recusa de ADMIN.
+- Compose isolado com storage local, API real, PostgreSQL e Next em modo produção. Playwright com Chrome aprovou 8/8 em 1366×800 e 8/8 em 375×812 com toque emulado. Cada dimensão iniciou com banco novo. Cobertos primeiro acesso, agendas, gestão de contas e cobrança, professor e aluno, upload de PNG, bytes e CSP da visualização, exclusão confirmada, histórico e concorrência de edição.
+- Verificação adicional pela API do Playwright via BFF com dados sintéticos. HTML disfarçado de PDF retornou 400. Download de 4.194.304 bytes idêntico ao envio e rejeição de 4.194.305 bytes com 413. Dois uploads simultâneos para a décima vaga retornaram 201 e 409, com total de dez documentos e soma de bytes correta. Após a exclusão, cota zerada e nenhum arquivo residual. Removidos os containers e volumes descartáveis.
+- R2 real e CI remota não executados. Sem commit ou publicação.
+
 ## Versão publicada
 
 A [v2.0.0](https://github.com/kaiqueGeraldo/english-teacher-hub/releases/tag/v2.0.0) foi a primeira versão em produção, no commit [`f6f849a`](https://github.com/kaiqueGeraldo/english-teacher-hub/commit/f6f849a237c992752531853d6c1571c691ece5d6). A tag `v1.0.0` preserva a versão de professor único. Veja a [comparação entre as tags](https://github.com/kaiqueGeraldo/english-teacher-hub/compare/v1.0.0...v2.0.0).

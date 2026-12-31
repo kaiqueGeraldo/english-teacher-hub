@@ -15,7 +15,7 @@ export function mensagem(erro: unknown) {
 export async function api<T>(path: string, method = "GET", data?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch("/api/" + path, {
     method, signal, cache: "no-store",
-    ...(data ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) } : {}),
+    ...(data instanceof FormData ? { body: data } : data ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) } : {}),
   });
   if (!res.ok) {
     const erro = await res.json().catch(() => ({}));

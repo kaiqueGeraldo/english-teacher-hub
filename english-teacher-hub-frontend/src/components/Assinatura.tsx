@@ -71,11 +71,11 @@ export function EditarAssinatura({ usuario, fechar }: { usuario: Usuario; fechar
 export function Cobranca({ usuario: u }: { usuario: Usuario }) {
   const situacao = u.situacaoCobranca;
   const dias = u.proximoVencimento && (Date.parse(u.proximoVencimento) - Date.parse(hojeSP())) / 86400000;
-  return <div className="space-y-1">
-    <span className="chip">{planos[u.plano]}{u.plano !== "ISENTO" && " · " + moeda.format(u.valorMensal)}</span>
-    {u.proximoVencimento && <p className="muted">{brasileira(u.proximoVencimento)}</p>}
+  return <div className="space-y-1 min-w-0 text-sm">
+    <span>{planos[u.plano]}{u.plano !== "ISENTO" && " · " + moeda.format(u.valorMensal)}</span>
     {situacao !== "ISENTO" && <p><span className={"status " + situacao}>
       {situacao === "VENCE_EM_BREVE" ? (dias ? "Vence em " + dias + "d" : "Vence hoje") : situacoes[situacao]}
+      {u.proximoVencimento && situacao === "EM_DIA" && " · " + brasileira(u.proximoVencimento).slice(0, 5)}
     </span></p>}
   </div>;
 }

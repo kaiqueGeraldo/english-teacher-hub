@@ -39,7 +39,17 @@ it("mostra apenas Usuários para admin, filtra a lista e protege a própria cont
   expect(screen.getByText("3 alunos")).toBeTruthy();
   expect(screen.getByText("Troca pendente")).toBeTruthy();
   const eu = within(screen.getByRole("article", { name: admin.nome }));
+  expect(screen.getByText("Usuário")).toBeTruthy();
+  const menu = eu.getByRole("button", { name: /Ações de/ });
+  await user.click(menu);
+  expect(eu.queryByText("Registrar pagamento")).toBeNull();
   expect(eu.getByText("Desativar").hasAttribute("disabled")).toBe(true);
+  await user.keyboard("{Escape}");
+  expect(eu.queryByText("Desativar")).toBeNull();
+  expect(document.activeElement).toBe(menu);
+  await user.click(menu);
+  await user.click(screen.getByText("Usuário"));
+  expect(eu.queryByText("Desativar")).toBeNull();
   const busca = screen.getByRole("searchbox");
   for (const termo of ["DOC", "b@"]) {
     await user.type(busca, termo);
@@ -56,6 +66,7 @@ it("mostra apenas Usuários para admin, filtra a lista e protege a própria cont
 it.each([true, false])("gera e copia acesso apenas no modal, criação %s", async novo => {
   const { user, enviar } = await painel();
   const copiar = vi.spyOn(navigator.clipboard, "writeText");
+  if (!novo) await user.click(botao("Ações de Docente"));
   await user.click(novo ? botao("+ Novo usuário") : within(screen.getByRole("article", { name: "Docente" })).getByText("Redefinir senha"));
   const modal = within(screen.getByRole("dialog"));
   if (novo) {
@@ -80,11 +91,13 @@ it.each([true, false])("gera e copia acesso apenas no modal, criação %s", asyn
 it("confirma cada mudança de status e respeita cancelamento", async () => {
   const { user, enviar } = await painel();
   const linha = within(screen.getByRole("article", { name: "Docente" }));
+  await user.click(botao("Ações de Docente"));
   await user.click(linha.getByText("Desativar"));
   await user.click(botao("Cancelar"));
   expect(enviar).toHaveBeenCalledTimes(1);
   for (const ativo of [false, true]) {
     const acao = ativo ? "Ativar" : "Desativar";
+    await user.click(botao("Ações de Docente"));
     await user.click(linha.getByText(acao));
     await user.click(within(screen.getByRole("dialog")).getByText(acao));
     expect(enviar).toHaveBeenLastCalledWith("/api/admin/usuarios/2/status", expect.objectContaining({
@@ -159,6 +172,8 @@ it("filtra a cobrança, edita plano e confirma a data do pagamento", async () =>
   await user.click(botao("Salvar assinatura"));
   expect(enviar.mock.calls[1][0]).toBe("/api/admin/usuarios/2/assinatura");
   expect(JSON.parse(String(enviar.mock.calls[1][1].body))).toMatchObject({ plano: "FUNDADOR", valorMensal: 29.9 });
+  await user.click(botao("Ações de Docente"));
+  expect(botao("Editar assinatura")).toBeTruthy();
   await user.click(botao("Registrar pagamento"));
   expect(screen.getByText(/28\/02\/2027/)).toBeTruthy();
   await user.click(botao("Confirmar pagamento"));

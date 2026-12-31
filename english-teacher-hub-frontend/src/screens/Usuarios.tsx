@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useConta } from "@/components/AreaPrivada";
 import { useConfirm } from "@/components/ConfirmModalProvider";
+import { AcoesUsuario } from "@/components/AcoesUsuario";
 import { AcessoUsuario } from "@/components/AcessoUsuario";
 import { alterarStatus, listarUsuarios, type Usuario } from "@/services/usuarios";
 import { Cobranca, EditarAssinatura, ResumoCobranca } from "@/components/Assinatura";
@@ -100,7 +101,7 @@ export function Usuarios() {
     </div>
     {lista && <ResumoCobranca lista={lista} />}
     {erro && <p role="alert">{erro} <button onClick={recarregar}>Atualizar lista</button></p>}
-    <div className="lista">
+    <div className="lista lista-contas">
       <div className="filtros-contas">
         <label>Buscar<input type="search" placeholder="Nome ou e-mail" value={busca} onChange={e => buscar(e.target.value)} /></label>
         <label>Papel<select value={papel} onChange={e => filtrarPapel(e.target.value)}>
@@ -116,23 +117,19 @@ export function Usuarios() {
       </div>
       {!lista && !erro && <p className="vazio">Carregando usuários…</p>}
       {visiveis?.length === 0 && <p className="vazio">Nenhum usuário encontrado.</p>}
+      {!!visiveis?.length && <div className="linha-conta cabecalho-contas">
+        <span>Usuário</span><span>Papel</span><span>Assinatura</span><span>Status</span><span className="text-right">Ações</span>
+      </div>}
       {visiveis?.map(u => <article key={u.id} aria-label={u.nome} className="linha-conta">
-        <div><strong>{u.nome}</strong><p className="muted">{u.email}</p></div>
+        <div className="min-w-0"><p className="truncate font-medium" title={u.nome}>{u.nome}</p>
+          <p className="muted truncate" title={u.email}>{u.email}</p></div>
         <div><span className="nivel">{u.papel === "ADMIN" ? "Admin" : "Professor"}</span>
           {u.papel === "PROFESSOR" && <p className="muted mt-1">{u.totalAlunos} {u.totalAlunos === 1 ? "aluno" : "alunos"}</p>}</div>
-        <div><span className={"status " + (u.ativo ? "ATIVO" : "INATIVO")}>{u.ativo ? "Ativo" : "Inativo"}</span>
+        {u.papel === "PROFESSOR" ? <Cobranca usuario={u} /> : <span className="muted">—</span>}
+        <div className="estado-conta"><span className={"status " + (u.ativo ? "ATIVO" : "INATIVO")}>{u.ativo ? "Ativo" : "Inativo"}</span>
           {u.precisaTrocarSenha && <p className="text-sm text-amber-800 mt-1">Troca pendente</p>}</div>
-        {u.papel === "PROFESSOR" ? <Cobranca usuario={u} /> : <span />}
-        <div className="acoes">
-          {u.papel === "PROFESSOR" && <>
-            <button className="neutro" disabled={ocupado} onClick={() => editar(u)}>Assinatura</button>
-            <button className="neutro" disabled={ocupado || u.plano === "ISENTO"}
-              onClick={() => pagar(u)}>Registrar pagamento</button>
-          </>}
-          <button className="neutro" onClick={() => abrir(u)}>Redefinir senha</button>
-          <button className={u.ativo ? "excluir" : "text-emerald-800"} disabled={ocupado || u.id === conta.id}
-            onClick={() => alternar(u)}>{u.ativo ? "Desativar" : "Ativar"}</button>
-        </div>
+        <AcoesUsuario usuario={u} proprio={u.id === conta.id} ocupado={ocupado}
+          editar={() => editar(u)} pagar={() => pagar(u)} redefinir={() => abrir(u)} alternar={() => alternar(u)} />
       </article>)}
     </div>
     {assinatura && <EditarAssinatura usuario={assinatura} fechar={salvo => {

@@ -107,7 +107,7 @@ class FatiaDoisIntegracaoTest {
         prepararProfessor();
         autenticar();
         jdbc.execute("""
-                truncate table registro_categoria, registro, planejamento, sessao, recorrencia,
+                truncate table aluno_documento, registro_categoria, registro, planejamento, sessao, recorrencia,
                                faixa, grade, evolucao_nivel, aluno
                 """);
         aluno = alunos.criar(dados("Teste", StatusAluno.ATIVO, null)).getId();

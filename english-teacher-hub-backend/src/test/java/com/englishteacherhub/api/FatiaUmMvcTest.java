@@ -33,6 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({SecurityConfig.class, JwtService.class, AuthService.class, AlunoService.class})
 class FatiaUmMvcTest {
     @Autowired MockMvc mvc;
+    @MockitoBean com.englishteacherhub.api.documento.DocumentoService documentos;
     @MockitoBean UsuarioService usuarios;
     final UUID docente = UUID.randomUUID();
     final Professor professor = mock(Professor.class);
@@ -43,6 +44,17 @@ class FatiaUmMvcTest {
         when(professor.isAtivo()).thenReturn(true);
         when(professor.getPapel()).thenReturn(Papel.PROFESSOR);
         when(professores.findById(docente)).thenReturn(Optional.of(professor));
+    }
+
+    @Test void aceitaMultipartSomenteComMetadadosValidos() throws Exception {
+        var rota = "/alunos/" + UUID.randomUUID() + "/documentos";
+        var token = "Bearer " + jwt.emitir(docente, Papel.PROFESSOR);
+        mvc.perform(multipart(rota).file("arquivo", "%PDF-".getBytes()).param("titulo", "Teste")
+                .param("categoria", "OUTRO").header("Authorization", token)).andExpect(status().isCreated());
+        mvc.perform(multipart(rota).param("titulo", "Teste").param("categoria", "OUTRO")
+                .header("Authorization", token)).andExpect(status().isBadRequest());
+        mvc.perform(get(rota + "/" + UUID.randomUUID() + "/download?modo=outro")
+                .header("Authorization", token)).andExpect(status().isBadRequest());
     }
 
     @Test void aplicaPapelTrocaERevogacao() throws Exception {

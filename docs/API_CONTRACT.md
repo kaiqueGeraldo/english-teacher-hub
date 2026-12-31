@@ -1,4 +1,4 @@
-# Teacher Hub · Contrato da API e do BFF na v2.1 (Parte 1)
+# Teacher Hub · Contrato da API e do BFF na v2.1
 
 ## Transporte e respostas
 
@@ -50,6 +50,15 @@ O [proxy](../english-teacher-hub-frontend/src/proxy.ts) consulta `/auth/me` com 
 
 A desativação impede o uso da sessão na próxima requisição autenticada. Uma conta reativada pode voltar a usar um token ainda válido. O servidor não mantém uma lista de tokens revogados.
 
+## Documentos do aluno
+
+Somente PROFESSOR titular, inclusive para aluno inativo. ADMIN recebe 403 e IDs de outro titular ou aluno recebem 404. Base /alunos/{alunoId}/documentos.
+
+- POST multipart/form-data com arquivo PDF, JPEG ou PNG, titulo obrigatório até 120, categoria CONTRATO, AUTORIZACAO, COMPROVANTE, MATERIAL ou OUTRO e observacao opcional até 300. Retorna 201 com id, titulo, categoria, nomeOriginal, contentType, tamanhoBytes, observacao e criadoEm. Formato inválido recebe 400, excesso de tamanho 413 e cota esgotada 409.
+- GET retorna itens do mais novo ao mais antigo, totalDocumentos, limiteDocumentos, bytesUsadosProfessor, limiteBytesProfessor e limiteBytesArquivo. Sem chaves ou URLs de armazenamento.
+- GET /{documentoId}/download aceita modo=attachment (padrão) ou inline. Stream privado com no-store, nosniff, nome seguro e CSP sandbox em inline.
+- DELETE /{documentoId} retorna 204. DELETE do aluno com documentos retorna 409 DOCUMENTOS_VINCULADOS.
+
 ## Alunos e histórico
 
 Busca parcial por `nome` sem distinguir maiúsculas, ordenação por nome e id. Limites em caracteres para nome (150), email (254), whatsapp (E.164, sinal + seguido por 8 a 15 dígitos, primeiro diferente de zero), objetivo (1000) e cada observação (5000). Opcionais vazios equivalem a null.
@@ -61,7 +70,7 @@ Busca parcial por `nome` sem distinguir maiúsculas, ordenação por nome e id. 
 | GET /alunos/{id} | Aluno completo |
 | GET /alunos/{id}/impacto-inativacao | {revisao, recorrencias, aulasFuturas, comPlanejamento}. Conta horários vigentes ou futuros, sessões AGENDADA já gravadas com início futuro e o subconjunto com plano. Projeções cessam pelo corte do horário, sem duplicar a contagem |
 | PUT /alunos/{id} | Dados completos e versao atual → aluno atualizado. Se nivel mudar, registrarEvolucaoNivel (opcional, padrão true) grava a mudança na mesma transação com observacaoNivel opcional (até 500 caracteres). false permite correção sem registro. Nível inalterado e criação não geram histórico. Ao pausar ou inativar com vínculos futuros, exigir encerrarVinculosFuturos=true e revisao da prévia. Sem confirmação, 409 ALUNO_VINCULADO. Revisão divergente ou ausente na confirmação, 409 VERSAO_DESATUALIZADA. Preservar planos e histórico |
-| DELETE /alunos/{id} | Query versao obrigatória. 409 ALUNO_VINCULADO para qualquer recorrência ou sessão, passada ou futura |
+| DELETE /alunos/{id} | Query versao obrigatória. 409 DOCUMENTOS_VINCULADOS se houver documentos ou ALUNO_VINCULADO para qualquer recorrência ou sessão, passada ou futura |
 | GET /alunos/{id}/perfil | aluno, revisao, proximaAula com plano ou nula, ultimasDificuldades (três registros mais recentes com dificuldade, data e categorias), recorrencias atuais e futuras e evolucoesNivel (lista vazia ou itens {id, nivelAnterior, nivelNovo, dataMudanca, observacao} por dataMudanca e instante de criação decrescentes, data civil de São Paulo) |
 | DELETE /alunos/{alunoId}/evolucoes-nivel/{evolucaoId} | 204 sem alterar o nível atual. 404 se o registro não existir ou pertencer a outro aluno. Excluir o aluno remove seus marcos em cascata |
 | GET /alunos/{id}/historico | Query page, size e status opcional (REALIZADA, AGENDADA, CANCELADA ou REMARCADA). Filtrar antes de paginar. Total corresponde ao filtro mesmo em páginas vazias. Retornar plano, registro, motivo e referências de remarcação |

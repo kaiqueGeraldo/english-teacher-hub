@@ -1,4 +1,4 @@
-# Teacher Hub · Arquitetura da v2.1 (Parte 1)
+# Teacher Hub · Arquitetura da v2.1
 
 O Teacher Hub é um monólito Spring Boot com PostgreSQL e uma aplicação Next.js. O professor é a unidade de isolamento. Cada agenda tem sua própria revisão e trava de escrita. A leitura de uma semana projeta aulas sob demanda, sem jobs ou gravações no banco.
 
@@ -9,9 +9,9 @@ O Teacher Hub é um monólito Spring Boot com PostgreSQL e uma aplicação Next.
 | Navegador | Renderiza a interface em pt-BR e envia requisições para `/api` na mesma origem. Mantém datas e horas civis separadas. |
 | Next.js 16, React 19 e TypeScript estrito na Vercel | O [proxy](../english-teacher-hub-frontend/src/proxy.ts) consulta a identidade para a navegação. O [BFF](../english-teacher-hub-frontend/src/app/api/%5B...path%5D/route.ts) permite combinações explícitas de rota e método, valida `APP_ORIGIN` nas mutações e encaminha o JWT ao Spring via Bearer. |
 | Java 21 e Spring Boot 4 na Railway | Spring Security valida o token e a conta. Controllers validam DTOs, serviços controlam transações e regras, repositórios restringem o acesso aos dados. A API aplica a autorização inclusive em chamadas diretas. |
-| PostgreSQL 17 na Railway | Banco privado com volume persistente. Flyway aplica [V1–V8](../english-teacher-hub-backend/src/main/resources/db/migration/) e Hibernate valida o esquema. A extensão `btree_gist` permite combinar a identidade do professor e o intervalo na exclusão de sessões. |
+| PostgreSQL 17 na Railway | Banco privado com volume persistente. Flyway aplica [V1–V9](../english-teacher-hub-backend/src/main/resources/db/migration/) e Hibernate valida o esquema. A extensão `btree_gist` permite combinar a identidade do professor e o intervalo na exclusão de sessões. |
 
-O BFF usa `API_BASE_URL` no servidor, sem cache e com limite de 12 segundos na chamada à API. A sessão permanece no cookie HttpOnly. O [contrato](API_CONTRACT.md) detalha o JSON de cada camada, os erros e a navegação por papel.
+O BFF usa `API_BASE_URL` no servidor, sem cache e com limite de 12 segundos na chamada à API (30 segundos para documentos). A sessão permanece no cookie HttpOnly. O [contrato](API_CONTRACT.md) detalha o JSON de cada camada, os erros e a navegação por papel.
 
 ## Execução e produção
 
@@ -22,6 +22,12 @@ Em produção, a Railway fornece `PORT`. O [healthcheck](../english-teacher-hub-
 O [GitHub Actions](../.github/workflows/ci.yml) seleciona os módulos por caminho ou por escolha manual. Pull requests executam CI. Somente a `main` publica pelo ambiente `Production`. A [integração](../.github/integracao.sh) roda uma vez quando há módulos selecionados. Com ambos no escopo, as duas CIs precisam passar antes da API e o deploy da API precisa confirmar sucesso antes da Vercel. Um job ignorado só é aceito fora do escopo.
 
 A fila compartilhada reduz o paralelismo para evitar publicações simultâneas. Uma falha da Vercel mantém a nova API ativa. Preserve compatibilidade com a interface anterior durante a transição. Consulte o [procedimento de publicação](../README.md#primeiro-deploy) para variáveis, secrets e primeiro acesso.
+
+## Documentos na V9
+
+A FK composta (professor_id, aluno_id) impede vínculos entre titulares. A API guarda metadados via JDBC na mesma transação Spring usada pela trava JPA. A consulta de cota agrega em O(n) os n documentos do professor. A listagem usa o índice por titular, aluno e data, sem chamadas ao storage por item. O BFF transmite o multipart e a resposta binária. O navegador não recebe a chave do objeto.
+
+O upload verifica extensão, MIME, assinatura e cota antes de gravar em armazenamento privado. O serviço revalida posse e cota sob a trava da agenda após a transferência, sem avançar a revisão. Falha na transação dispara exclusão compensatória. Na exclusão, a linha é removida na transação antes do objeto e falhas do storage provocam rollback. Não há transação distribuída. Interrupções, falha de compensação ou falha de commit após excluir o objeto podem exigir reconciliação entre banco e bucket. A verificação de assinatura não examina todo o conteúdo do arquivo.
 
 ## Mudanças da V8
 
@@ -39,6 +45,7 @@ erDiagram
     AGENDA ||--o{ ALUNO : atende
     AGENDA ||--o{ GRADE : configura
     GRADE ||--o{ FAIXA : define
+    ALUNO ||--o{ ALUNO_DOCUMENTO : possui
     ALUNO ||--o{ RECORRENCIA : possui
     ALUNO ||--o{ EVOLUCAO_NIVEL : registra
     ALUNO ||--o{ SESSAO : participa

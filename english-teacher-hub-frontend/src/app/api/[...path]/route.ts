@@ -8,9 +8,9 @@ const headers = { "Cache-Control": "private, no-store" };
 const uuid = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const ref = `(?:s_${uuid}|r_${uuid}_[0-9]{4}-[0-9]{2}-[0-9]{2})`;
 const agenda: Record<string, RegExp> = {
-  GET: new RegExp(`^(?:dashboard|agenda/(?:semana|livres)|alunos/${uuid}/(?:perfil|historico|impacto-inativacao)|grades|recorrencias|sessoes/${ref})$`),
-  POST: new RegExp(`^(?:grades|recorrencias|recorrencias/lote|recorrencias/${uuid}/(?:alteracoes|encerramento)|sessoes|sessoes/${ref}/(?:cancelamento|remarcacao))$`),
-  DELETE: new RegExp(`^(?:grades/${uuid}|alunos/${uuid}/evolucoes-nivel/${uuid})$`),
+  GET: new RegExp(`^(?:alunos/${uuid}/documentos(?:/${uuid}/download)?|dashboard|agenda/(?:semana|livres)|alunos/${uuid}/(?:perfil|historico|impacto-inativacao)|grades|recorrencias|sessoes/${ref})$`),
+  POST: new RegExp(`^(?:alunos/${uuid}/documentos|grades|recorrencias|recorrencias/lote|recorrencias/${uuid}/(?:alteracoes|encerramento)|sessoes|sessoes/${ref}/(?:cancelamento|remarcacao))$`),
+  DELETE: new RegExp(`^(?:alunos/${uuid}/documentos/${uuid}|grades/${uuid}|alunos/${uuid}/evolucoes-nivel/${uuid})$`),
   PUT: new RegExp(`^(?:grades/${uuid}|sessoes/${ref}/(?:planejamento|registro))$`),
 };
 const contas: Record<string, RegExp> = {
@@ -52,10 +52,23 @@ async function encaminhar(req: NextRequest, ctx: Contexto) {
   if (!permitida) return erro(404, "ROTA_INVALIDA", "Rota não encontrada.");
   if (!login && !token) return erro(401, "SEM_SESSAO", "Entre para continuar.");
   try {
-    const body = ["POST", "PUT", "PATCH"].includes(method) ? await req.text() : undefined;
-    const res = await backend(rota + req.nextUrl.search, login ? undefined : token, method, body);
+    const upload = method === "POST" && rota.endsWith("/documentos");
+    const tipo = req.headers.get("content-type") ?? "";
+    if (upload && (!req.body || !/^multipart\/form-data\s*;.*boundary=/i.test(tipo))) {
+      return erro(400, "FORMATO_INVALIDO", "Envie o arquivo como multipart/form-data.");
+    }
+    const body = upload ? req.body! : ["POST", "PUT", "PATCH"].includes(method) ? await req.text() : undefined;
+    const res = await backend(rota + req.nextUrl.search, login ? undefined : token, method, body, upload ? tipo : undefined);
     const { status } = res;
     if (status === 204) return new NextResponse(null, { status, headers });
+    if (res.ok && rota.endsWith("/download")) {
+      const binario = new Headers(headers);
+      for (const nome of ["Content-Type", "Content-Disposition", "X-Content-Type-Options", "Content-Security-Policy"]) {
+        const valor = res.headers.get(nome);
+        if (valor) binario.set(nome, valor);
+      }
+      return new NextResponse(res.body, { status, headers: binario });
+    }
     const dados = await res.json().catch(() => {
       if (status === 401) return { codigo: "SEM_SESSAO", mensagem: "Entre novamente." };
       throw new Error();

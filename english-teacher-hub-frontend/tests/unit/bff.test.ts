@@ -33,6 +33,8 @@ it("recusa mutações autenticadas sem origem válida, inclusive logout", async 
     ["PATCH", "admin/usuarios/" + id + "/assinatura", PATCH],
     ["POST", "admin/usuarios/" + id + "/registrar-pagamento", POST],
     ["POST", "auth/logout", POST], ["POST", "recorrencias/lote", POST],
+    ["POST", "alunos/" + id + "/documentos", POST],
+    ["DELETE", "alunos/" + id + "/documentos/" + id, DELETE],
     ["PUT", "alunos/" + id, PUT], ["DELETE", "grades/" + id, DELETE],
   ] as const) {
     for (const origem of [undefined, "https://externo.invalid"]) {
@@ -209,4 +211,34 @@ it("autoriza somente os métodos previstos para cobrança e encerramento", async
     expect((await GET(new NextRequest(url, { headers }), ctx(rota))).status).toBe(404);
   }
   expect(enviar).toHaveBeenCalledTimes(3);
+});
+
+it("repassa o multipart intacto e transmite apenas os headers permitidos no download", async () => {
+  const rota = "alunos/" + professor.id + "/documentos";
+  const headers = { origin, cookie: "eth_session=teste", "content-type": "multipart/form-data; boundary=abc" };
+  const bytes = new Uint8Array([45, 45, 97, 98, 99, 13, 10, 255, 216, 255, 0]);
+  const enviar = vi.fn().mockResolvedValueOnce(Response.json({ id: professor.id }, { status: 201 }))
+    .mockResolvedValueOnce(new Response(bytes, { headers: {
+      "Content-Type": "image/jpeg", "Content-Disposition": "inline", "Content-Security-Policy": "sandbox",
+      "X-Content-Type-Options": "nosniff", "X-Interno": "privado",
+    } })).mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(Response.json({ itens: [] }));
+  vi.stubGlobal("fetch", enviar);
+  const req = new NextRequest(origin + "/api/" + rota, { method: "POST", headers, body: bytes });
+  expect((await POST(req, ctx(rota))).status).toBe(201);
+  const op = enviar.mock.calls[0][1];
+  expect(op.headers.get("content-type")).toBe(headers["content-type"]);
+  expect(new Uint8Array(await new Response(op.body).arrayBuffer())).toEqual(bytes);
+  const item = rota + "/" + professor.id;
+  const caminho = item + "/download";
+  const res = await GET(new NextRequest(origin + "/api/" + caminho + "?modo=inline", { headers }), ctx(caminho));
+  expect(enviar.mock.calls[1][0]).toContain("/download?modo=inline");
+  expect(res.headers.get("content-type")).toBe("image/jpeg");
+  expect(res.headers.get("content-disposition")).toBe("inline");
+  expect(res.headers.get("content-security-policy")).toBe("sandbox");
+  expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(res.headers.get("cache-control")).toBe("private, no-store");
+  expect(res.headers.has("x-interno")).toBe(false);
+  expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+  expect((await DELETE(new NextRequest(origin + "/api/" + item, { method: "DELETE", headers }), ctx(item))).status).toBe(204);
+  expect((await GET(new NextRequest(origin + "/api/" + rota, { headers }), ctx(rota))).status).toBe(200);
 });

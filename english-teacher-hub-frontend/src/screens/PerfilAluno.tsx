@@ -2,6 +2,7 @@
 
 import { CircleArrowLeft, Mail, MessageCircle, Trash2 } from "lucide-react";
 import { rotulos } from "@/types/agenda";
+import { AbasAluno } from "@/components/Documentos";
 import { LinhaFixa } from "@/components/HorariosFixos";
 import { useToast } from "@/components/Toast";
 import Link from "next/link";
@@ -54,18 +55,23 @@ function AulaHistorico({ aula }: { aula: Detalhe }) {
   </article>;
 }
 
-function Resumo({ dados, editar }: { dados: Perfil; editar: () => void }) {
+function Cabecalho({ aluno, editar }: { aluno: Perfil["aluno"]; editar: () => void }) {
+  return <section className="lista p-5">
+    <div className="acoes">
+      <span aria-hidden className="avatar" style={{ borderColor: aluno.cor, backgroundColor: aluno.cor + "33" }}>
+        {aluno.nome.split(/\s+/).slice(0, 2).map(p => p[0]).join("").toUpperCase()}</span>
+      <h1>{aluno.nome}</h1>
+      <span className="nivel">Nível {aluno.nivel}</span>
+      <span className={"status " + aluno.status}>{situacoes[aluno.status]}</span>
+      <button className="neutro sm:ml-auto" onClick={editar}>Editar aluno</button>
+    </div>
+  </section>;
+}
+
+function Resumo({ dados }: { dados: Perfil }) {
   const { aluno, proximaAula: aula, ultimasDificuldades, recorrencias, contadores } = dados;
   return <>
     <section className="lista p-5 space-y-4">
-      <div className="acoes">
-        <span aria-hidden className="avatar" style={{ borderColor: aluno.cor, backgroundColor: aluno.cor + "33" }}>
-          {aluno.nome.split(/\s+/).slice(0, 2).map(p => p[0]).join("").toUpperCase()}</span>
-        <h1>{aluno.nome}</h1>
-        <span className="nivel">Nível {aluno.nivel}</span>
-        <span className={"status " + aluno.status}>{situacoes[aluno.status]}</span>
-        <button className="neutro sm:ml-auto" onClick={editar}>Editar aluno</button>
-      </div>
       <Contatos whatsapp={aluno.whatsapp} email={aluno.email} />
       {aluno.menorDeIdade && <section className="cartao space-y-2 wrap-anywhere">
         <h2>Responsável</h2>
@@ -197,32 +203,36 @@ export function PerfilAluno({ id }: { id: string }) {
         atualizar(v => v + 1);
       }
     }} />}
-    {dados ? <Resumo dados={dados} editar={() => editar(true)} /> : !erro && <p role="status">Carregando perfil…</p>}
-    {dados && <Evolucao dados={dados} removido={() => {
-      anunciar("Mudança removida do histórico.");
-      atualizar(v => v + 1);
-    }} />}
-    <h2>Histórico de aulas</h2>
-    <div className="acoes" role="group" aria-label="Filtrar histórico">
-      {filtros.map(([valor, titulo]) =>
-        <button key={titulo} type="button" className="chip" aria-pressed={status === valor}
-          onClick={() => {
-            if (valor === status) return;
-            mostrar(undefined);
-            mudar(0);
-            filtrar(valor);
-          }}>{titulo}</button>)}
-    </div>
-    {pagina?.page === page ? <>
-      {!pagina.total && <p>{status ? "Nenhuma aula com esse status." : "Nenhuma aula no histórico."}</p>}
-      {pagina.itens.map(a => <AulaHistorico key={a.ref} aula={a} />)}
-      {pagina.total > pagina.size && <div className="acoes">
-        <button className="neutro" disabled={!page} onClick={() => mudar(page - 1)}>Anterior</button>
-        <span>{page + 1} de {Math.ceil(pagina.total / pagina.size)}</span>
-        <button className="neutro" disabled={(page + 1) * pagina.size >= pagina.total}
-          onClick={() => mudar(page + 1)}>Próxima</button>
-      </div>}
-    </> : !erro && <p role="status">Carregando histórico…</p>}
+    {!dados && !erro && <p role="status">Carregando perfil…</p>}
+    {dados && <Cabecalho aluno={dados.aluno} editar={() => editar(true)} />}
+    {dados && <AbasAluno key={id} id={id}>
+      <Resumo dados={dados} />
+      <Evolucao dados={dados} removido={() => {
+        anunciar("Mudança removida do histórico.");
+        atualizar(v => v + 1);
+      }} />
+      <h2>Histórico de aulas</h2>
+      <div className="acoes" role="group" aria-label="Filtrar histórico">
+        {filtros.map(([valor, titulo]) =>
+          <button key={titulo} type="button" className="chip" aria-pressed={status === valor}
+            onClick={() => {
+              if (valor === status) return;
+              mostrar(undefined);
+              mudar(0);
+              filtrar(valor);
+            }}>{titulo}</button>)}
+      </div>
+      {pagina?.page === page ? <>
+        {!pagina.total && <p>{status ? "Nenhuma aula com esse status." : "Nenhuma aula no histórico."}</p>}
+        {pagina.itens.map(a => <AulaHistorico key={a.ref} aula={a} />)}
+        {pagina.total > pagina.size && <div className="acoes">
+          <button className="neutro" disabled={!page} onClick={() => mudar(page - 1)}>Anterior</button>
+          <span>{page + 1} de {Math.ceil(pagina.total / pagina.size)}</span>
+          <button className="neutro" disabled={(page + 1) * pagina.size >= pagina.total}
+            onClick={() => mudar(page + 1)}>Próxima</button>
+        </div>}
+      </> : !erro && <p role="status">Carregando histórico…</p>}
+    </AbasAluno>}
   </div>;
 }
 

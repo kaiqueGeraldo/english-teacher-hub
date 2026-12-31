@@ -2,6 +2,10 @@ server:
   port: ${PORT:8080}
 
 spring:
+  servlet:
+    multipart:
+      max-file-size: ${DOCUMENTO_MAX_BYTES:4194304}B
+      max-request-size: ${DOCUMENTO_REQUEST_MAX_BYTES:4456448}B
   config:
     import: optional:file:./.env[.properties]
   datasource:
@@ -30,3 +34,19 @@ hub:
   professor:
     email: ${PROFESSOR_EMAIL:}
     senha: ${PROFESSOR_PASSWORD:}
+
+app:
+  storage:
+    provider: ${STORAGE_PROVIDER:local}
+    local:
+      dir: ${STORAGE_LOCAL_DIR:./.data/storage}
+    s3:
+      endpoint: ${STORAGE_S3_ENDPOINT:}
+      bucket: ${STORAGE_S3_BUCKET:}
+      access-key: ${STORAGE_S3_ACCESS_KEY:}
+      secret-key: ${STORAGE_S3_SECRET_KEY:}
+      region: ${STORAGE_S3_REGION:auto}
+  documentos:
+    arquivo: ${DOCUMENTO_MAX_BYTES:4194304}
+    aluno: ${DOCUMENTO_MAX_ALUNO:10}
+    professor: ${DOCUMENTO_MAX_PROFESSOR_BYTES:209715200}

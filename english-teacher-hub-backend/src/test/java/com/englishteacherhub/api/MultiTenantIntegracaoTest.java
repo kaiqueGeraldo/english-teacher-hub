@@ -12,7 +12,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -25,12 +25,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "hub.jwt-secret=segredo-ficticio-apenas-para-testes-locais"
 })
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MultiTenantIntegracaoTest {
+    @org.junit.jupiter.api.io.TempDir static java.nio.file.Path arquivos;
     static final PostgreSQLContainer BANCO = new PostgreSQLContainer("postgres:17-alpine");
 
     @DynamicPropertySource
     static void banco(DynamicPropertyRegistry registro) {
+        registro.add("app.storage.provider", () -> "local");
+        registro.add("app.storage.local.dir", () -> arquivos.toString());
         BANCO.start();
         registro.add("spring.datasource.url", BANCO::getJdbcUrl);
         registro.add("spring.datasource.username", BANCO::getUsername);
@@ -45,9 +47,9 @@ class MultiTenantIntegracaoTest {
     final LocalDate domingo = LocalDate.now(ZoneId.of("America/Sao_Paulo"))
             .with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.SUNDAY));
     final LocalDate segunda = domingo.plusDays(1);
-    String admin;
+    static String admin;
 
-    JsonNode chamar(String token, MockHttpServletRequestBuilder request, int esperado, Object... pares) throws Exception {
+    JsonNode chamar(String token, AbstractMockHttpServletRequestBuilder<?> request, int esperado, Object... pares) throws Exception {
         if (token != null) request.header("Authorization", "Bearer " + token);
         if (pares.length > 0) {
             var corpo = new HashMap<String, Object>();
@@ -65,7 +67,9 @@ class MultiTenantIntegracaoTest {
         return resposta.get("token").asString();
     }
 
-    @BeforeAll void primeiroAcesso() throws Exception {
+    // Com instâncias por método, o @TempDir está pronto antes de carregar o contexto Spring.
+    @BeforeEach void primeiroAcesso() throws Exception {
+        if (admin != null) return;
         admin = login("admin@example.test", "valor-ficticio-para-testes");
         assertTrue(chamar(admin, get("/auth/me"), 200).get("precisaTrocarSenha").asBoolean());
         assertEquals("TROCA_SENHA_OBRIGATORIA", chamar(admin, get("/admin/usuarios"), 403).get("codigo").asString());
@@ -137,6 +141,7 @@ class MultiTenantIntegracaoTest {
                 """);
         assertEquals(1, config.target("7").load().migrate().migrationsExecuted);
         assertEquals(1, config.target("8").load().migrate().migrationsExecuted);
+        assertEquals(1, config.target("9").load().migrate().migrationsExecuted);
         assertEquals("PADRAO", jdbc.queryForObject("select plano from legado.professor", String.class));
         assertEquals(37L, jdbc.queryForObject("""
                 select a.revisao from legado.professor p
@@ -207,6 +212,48 @@ class MultiTenantIntegracaoTest {
         chamar(null, post("/auth/login"), 401, "email", "ciclo@example.test", "senha", "nova-temporaria");
         chamar(admin, patch(rota + "/status"), 204, "ativo", true);
         assertTrue(chamar(novoToken, get("/auth/me"), 200).get("precisaTrocarSenha").asBoolean());
+    }
+
+    @Test void documentosPrivadosPreservadosAteExclusaoExplicita() throws Exception {
+        String a = semGrade(), b = semGrade();
+        String caminho = "/alunos/" + aluno(a), base = caminho + "/documentos";
+        byte[] bytes = "%PDF-1.7".getBytes();
+        var parte = new org.springframework.mock.web.MockMultipartFile("arquivo", "teste.pdf", "application/pdf", bytes);
+        var doc = chamar(a, multipart(base).file(parte).param("titulo", "Teste").param("categoria", "OUTRO"), 201);
+        assertFalse(doc.has("storageKey"));
+        String item = base + "/" + doc.get("id").asString();
+        for (String outro : List.of(b, admin)) {
+            int erro = outro.equals(admin) ? 403 : 404;
+            chamar(outro, get(base), erro);
+            chamar(outro, multipart(base).file(parte).param("titulo", "Teste").param("categoria", "OUTRO"), erro);
+            chamar(outro, get(item + "/download"), erro);
+            chamar(outro, delete(item), erro);
+        }
+        chamar(a, get("/alunos/" + aluno(a) + "/documentos/" + doc.get("id").asString() + "/download"), 404);
+        assertEquals("DOCUMENTOS_VINCULADOS", chamar(a, delete(caminho + "?versao=0"), 409).get("codigo").asString());
+        chamar(a, put(caminho), 200, "nome", "Exemplo", "nivel", "A1", "objetivo", "Teste",
+                "email", "aluno@example.test", "cor", "#abcdef", "status", "INATIVO", "versao", 0);
+        var lista = chamar(a, get(base), 200);
+        assertFalse(lista.toString().contains("storageKey"));
+        assertEquals(1, lista.get("totalDocumentos").asInt());
+        assertEquals(bytes.length, lista.get("bytesUsadosProfessor").asLong());
+        for (boolean inline : List.of(true, false)) {
+            var res = mvc.perform(get(item + "/download" + (inline ? "?modo=inline" : ""))
+                    .header("Authorization", "Bearer " + a)).andExpect(status().isOk()).andReturn().getResponse();
+            assertArrayEquals(bytes, res.getContentAsByteArray());
+            assertEquals("application/pdf", res.getContentType());
+            assertEquals("nosniff", res.getHeader("X-Content-Type-Options"));
+            assertEquals("private, no-store", res.getHeader("Cache-Control"));
+            assertTrue(res.getHeader("Content-Disposition").startsWith(inline ? "inline" : "attachment"));
+            if (inline) assertEquals("sandbox", res.getHeader("Content-Security-Policy"));
+        }
+        chamar(a, delete(item), 204);
+        chamar(a, get(item + "/download"), 404);
+        assertEquals(0, chamar(a, get(base), 200).get("totalDocumentos").asInt());
+        try (var caminhos = java.nio.file.Files.walk(arquivos)) {
+            assertFalse(caminhos.anyMatch(java.nio.file.Files::isRegularFile));
+        }
+        chamar(a, delete(caminho + "?versao=1"), 204);
     }
 
     String aluno(String token) throws Exception {

@@ -191,6 +191,13 @@ it("consulta a semana seguinte na prévia e só copia após comando explícito",
   expect(screen.getByRole("status").textContent).toContain("manualmente");
 });
 
+function renderPerfil() {
+  const anterior = fetch;
+  vi.stubGlobal("fetch", (url: string, op: RequestInit) => url.endsWith("/documentos")
+    ? Promise.resolve(Response.json({ itens: [], totalDocumentos: 0 })) : anterior(url, op));
+  render(<PerfilAluno id="a" />);
+}
+
 it("remove um marco apenas após confirmar e mantém o nível atual", async () => {
   const user = userEvent.setup();
   const perfil = { aluno: { id: "a", nome: "Teste", nivel: "A2" }, contadores: {}, recorrencias: [],
@@ -203,7 +210,7 @@ it("remove um marco apenas após confirmar e mantém o nível atual", async () =
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
     .mockResolvedValueOnce(Response.json(perfil));
   vi.stubGlobal("fetch", enviar);
-  render(<PerfilAluno id="a" />);
+  renderPerfil();
   expect(await screen.findByText("A1 → A2")).toBeTruthy();
   expect(screen.getByText("Marco")).toBeTruthy();
   expect(screen.getByText("27/12/2026")).toBeTruthy();
@@ -223,7 +230,7 @@ it("mantém contatos inválidos como texto no perfil", async () => {
     .mockResolvedValueOnce(Response.json({ aluno: { nome: "Teste", nivel: "A1", email, whatsapp: "+12345678?text=x" },
       evolucoesNivel: [], contadores: {}, recorrencias: [], ultimasDificuldades: [] }))
     .mockResolvedValueOnce(Response.json({ page: 0, total: 0, itens: [] })));
-  render(<PerfilAluno id="a" />);
+  renderPerfil();
   expect((await screen.findByText(/teste@example.invalid/)).closest("a")).toBeNull();
   expect(screen.getByText("+12345678?text=x").closest("a")).toBeNull();
 });
@@ -241,7 +248,7 @@ it("filtra cancelamentos futuros no servidor e volta à primeira página", async
     .mockResolvedValueOnce(Response.json({ page: 0, size: 10, total: 0, itens: [] }))
     .mockResolvedValueOnce(Response.json({ page: 0, size: 10, total: 11, itens: [cancelada] }));
   vi.stubGlobal("fetch", consulta);
-  render(<PerfilAluno id="a" />);
+  renderPerfil();
   expect(await screen.findByText(/05\/01\/2099/)).toBeTruthy();
   expect(screen.getByText("Canceladas", { selector: "dt" }).nextElementSibling?.textContent).toBe("1");
   await user.click(screen.getByText("Próxima"));
@@ -269,7 +276,7 @@ it("mostra plano, reforços e pagina o histórico", async () => {
       ultimasDificuldades: [{ data, dificuldades: "Pretérito", categorias: ["Grammar"] }] }))
     .mockResolvedValueOnce(Response.json({ page: 0, size: 1, total: 2, itens: [aula] }))
     .mockResolvedValueOnce(Response.json({ page: 1, size: 1, total: 2, itens: [{ ...aula, status: "CANCELADA", motivo: "Viagem" }] })));
-  render(<PerfilAluno id="a" />);
+  renderPerfil();
   expect(await screen.findByRole("link", { name: /a\+b@example.invalid/ }).then(a => a.getAttribute("href")))
     .toBe("mailto:a%2Bb@example.invalid");
   expect(document.querySelector('a[href="https://wa.me/12025550123"]')).toBeTruthy();
@@ -582,4 +589,40 @@ it("insere intervalos em um dia completo, mantém a cobertura e limita a cinco f
     expect(faixas.at(-1)?.fim).toBe("21:00");
     expect(faixas.every((f, i) => f.inicio < f.fim && (!i || f.inicio === faixas[i - 1].fim))).toBe(true);
   }
+});
+
+it("valida o tamanho antes de enviar, exibe e exclui documentos no perfil", async () => {
+  const user = userEvent.setup();
+  const doc = { id: "d", titulo: "Ficha", categoria: "OUTRO", contentType: "application/pdf",
+    tamanhoBytes: 10, criadoEm: "2026-12-20T12:00:00Z", observacao: "Teste de leitura" };
+  let itens: typeof doc[] = [];
+  const enviar = vi.fn(async (url: string, op: RequestInit) => {
+    if (url.endsWith("/perfil")) return Response.json({ aluno: { id: "a", nome: "Teste", nivel: "A1" },
+      contadores: {}, recorrencias: [], ultimasDificuldades: [], evolucoesNivel: [] });
+    if (url.includes("/historico")) return Response.json({ page: 0, total: 0, itens: [] });
+    if (op.method === "POST") { itens = [doc]; return Response.json(doc, { status: 201 }); }
+    if (op.method === "DELETE") { itens = []; return new Response(null, { status: 204 }); }
+    return Response.json({ itens, totalDocumentos: itens.length, limiteDocumentos: 10, limiteBytesArquivo: 4194304,
+      bytesUsadosProfessor: 0, limiteBytesProfessor: 209715200 });
+  });
+  vi.stubGlobal("fetch", enviar);
+  render(<PerfilAluno id="a" />);
+  await user.click(await screen.findByRole("button", { name: /Documentos 0/ }));
+  expect(screen.queryByText("Histórico de aulas")).toBeNull();
+  await user.click(screen.getByText("+ Adicionar documento"));
+  const arquivo = screen.getByLabelText("Arquivo");
+  await user.upload(arquivo, new File([new Uint8Array(4194305)], "x.pdf", { type: "application/pdf" }));
+  expect(screen.getByRole("alert").textContent).toContain("4 MB");
+  expect(screen.getByText("Salvar documento").hasAttribute("disabled")).toBe(true);
+  await user.upload(arquivo, new File(["%PDF-1.7"], "x.pdf", { type: "application/pdf" }));
+  await user.type(screen.getByLabelText(/Título/), "Ficha");
+  await user.selectOptions(screen.getByLabelText(/Categoria/), "OUTRO");
+  await user.click(screen.getByText("Salvar documento"));
+  expect(await screen.findByText("1 de 10 documentos")).toBeTruthy();
+  expect(enviar.mock.calls.find(([, op]) => op.method === "POST")?.[1].body).toBeInstanceOf(FormData);
+  expect(screen.getByText("Visualizar").getAttribute("href")).toContain("/d/download?modo=inline");
+  expect(screen.getByText("Baixar").getAttribute("href")).toContain("modo=attachment");
+  await user.click(screen.getByText("Excluir"));
+  await user.click(screen.getByRole("dialog").querySelector("button.perigo")!);
+  expect(await screen.findByText("0 de 10 documentos")).toBeTruthy();
 });

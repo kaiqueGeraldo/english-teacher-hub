@@ -38,7 +38,13 @@ public class TratamentoErros {
         return ResponseEntity.badRequest().body(new Erro("DADOS_INVALIDOS", "Confira os campos informados.", campos));
     }
 
-    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    ResponseEntity<Erro> tamanho() {
+        return ResponseEntity.status(413).body(new Erro("ARQUIVO_GRANDE", "O arquivo excede o limite permitido."));
+    }
+
+    @ExceptionHandler({org.springframework.web.multipart.MultipartException.class,
+            org.springframework.web.multipart.support.MissingServletRequestPartException.class, HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class, HandlerMethodValidationException.class})
     ResponseEntity<Erro> formato() {
         return ResponseEntity.badRequest().body(new Erro("FORMATO_INVALIDO", "Confira o formato dos dados."));

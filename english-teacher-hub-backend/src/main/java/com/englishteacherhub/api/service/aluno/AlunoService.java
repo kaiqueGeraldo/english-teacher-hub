@@ -65,6 +65,10 @@ public class AlunoService {
     public void excluir(UUID id, long versao) {
         var agenda = controle.travar();
         var aluno = validarVersao(id, versao);
+        if (alunos.possuiDocumentos(professorId(), id)) {
+            throw new ErroApi(HttpStatus.CONFLICT, "DOCUMENTOS_VINCULADOS",
+                    "Exclua os documentos antes de excluir o aluno ou inative o cadastro.");
+        }
         controle.validarExclusao(id);
         alunos.delete(aluno);
         agenda.avancar();

@@ -50,6 +50,7 @@ test("RBAC, acesso temporário, agenda e revogação", async ({ page: admin, con
   await entrar(admin, email, segredo, painel);
   await expect(admin.getByRole("navigation").getByRole("link")).toHaveCount(1);
   await expect(admin.getByRole("link", { name: "Usuários" })).toBeVisible();
+  await admin.getByRole("article").filter({ hasText: email }).getByRole("button", { name: /Ações de/ }).click();
   await expect(botao(admin.getByRole("article").filter({ hasText: email }), "Desativar")).toBeDisabled();
   expect((await admin.request.get("/api/dashboard")).status()).toBe(403);
   for (const rota of ["/dashboard", "/alunos", "/agenda"]) {
@@ -137,9 +138,32 @@ test("RBAC, acesso temporário, agenda e revogação", async ({ page: admin, con
       await cadastro.getByLabel(/^Objetivo/).fill("Conversação");
       await botao(cadastro, "Salvar").click();
       await expect(botao(page, "Editar Aluno fictício")).toBeVisible();
+      await page.getByRole("link", { name: "Aluno fictício", exact: true }).click();
+      await page.getByRole("button", { name: /Documentos 0/ }).click();
+      await botao(page, "+ Adicionar documento").click();
+      const imagem = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+      await cadastro.getByLabel("Arquivo", { exact: true }).setInputFiles({
+        name: "teste.png", mimeType: "image/png", buffer: imagem,
+      });
+      await cadastro.getByLabel(/^Título/).fill("Material de teste");
+      await cadastro.getByLabel(/^Categoria/).selectOption("MATERIAL");
+      await largura(page);
+      await botao(cadastro, "Salvar documento").click();
+      await expect(page.getByText("1 de 10 documentos")).toBeVisible();
+      await largura(page);
+      const caminho = await page.getByRole("link", { name: "Visualizar" }).getAttribute("href");
+      const resposta = await page.request.get(origem + caminho);
+      expect(resposta.headers()["content-security-policy"]).toBe("sandbox");
+      expect(await resposta.body()).toEqual(imagem);
+      await botao(page, "Excluir").click();
+      await botao(cadastro, "Excluir").click();
+      await expect(page.getByText("0 de 10 documentos")).toBeVisible();
+      await page.goto("/alunos");
+      await expect(botao(page, "Editar Aluno fictício")).toBeVisible();
       await largura(page);
       await admin.reload();
       await expect(linha.getByText("1 aluno")).toBeVisible();
+      await linha.getByRole("button", { name: /Ações de/ }).click();
       await botao(linha, "Redefinir senha").click();
       const reset = await gerar("Redefinir senha", "/redefinir-senha");
       await page.getByLabel("Buscar por nome").fill("fictício");
@@ -147,6 +171,7 @@ test("RBAC, acesso temporário, agenda e revogação", async ({ page: admin, con
       await trocar(page, reset, senha());
       await expect(page).toHaveURL(origem + "/dashboard");
       for (const acao of ["Desativar", "Ativar"]) {
+        await linha.getByRole("button", { name: /Ações de/ }).click();
         await botao(linha, acao).click();
         await botao(modal, acao).click();
         await expect(linha.getByText(acao === "Desativar" ? "Inativo" : "Ativo", { exact: true })).toBeVisible();
@@ -193,6 +218,7 @@ test("cobrança, menor, cinco faixas e reutilização do horário fixo", async (
   await largura(page);
   await botao(modal, "Salvar assinatura").click();
   await expect(linha.getByText("Em atraso")).toBeVisible();
+  await linha.getByRole("button", { name: /Ações de/ }).click();
   await botao(linha, "Registrar pagamento").click();
   const salvar = page.waitForResponse("**" + rota + "/registrar-pagamento");
   await botao(modal, "Confirmar pagamento").click();

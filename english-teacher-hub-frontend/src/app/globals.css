@@ -326,14 +326,11 @@ dialog::backdrop { background: rgb(15 23 42 / 45%) }
 .status.VENCE_EM_BREVE { background: #fef3c7; color: #854d0e }
 .status.EM_DIA { background: #dcfce7; color: #166534 }
 .filtros-contas { grid-template-columns: 2fr 1fr 1fr 1fr; padding: 20px }
-.linha-conta { grid-template-columns: minmax(0, 1fr) 120px 140px minmax(150px, 1fr); padding: 18px 20px; border-top: 1px solid var(--line); overflow-wrap: anywhere }
 @media (max-width: 960px) {
   .identificacao { order: 2; margin: 0; max-width: 100%; width: 100% }
   .barra .marca { margin-right: auto }
   .barra nav { order: 3; width: 100% }
   .barra nav a { flex: 1 }
-  .linha-conta { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-  .linha-conta > :first-child, .linha-conta > :last-child { grid-column: 1 / -1 }
 }
 @media (max-width: 600px) {
   .barra button { padding-inline: 6px }
@@ -343,8 +340,55 @@ dialog::backdrop { background: rgb(15 23 42 / 45%) }
   .resumo-contas .lista { padding: 10px; font-size: 13px }
   .filtros-contas { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); padding: 12px }
   .filtros-contas label:first-child { grid-column: 1 / -1 }
-  .linha-conta { padding: 16px }
-  .linha-conta button { padding-inline: 10px }
 }
 
-.linha-conta > .acoes { grid-column: 1 / -1; justify-content: flex-end }
+
+.lista.lista-contas { overflow: visible }
+.linha-conta {
+  grid-template-columns: minmax(0, 1fr) 114px minmax(178px, .8fr) 126px 160px;
+  border-top: 1px solid var(--line); padding: 18px 20px; align-items: start;
+}
+.linha-conta .status { font-size: 12px; padding-inline: 8px }
+.cabecalho-contas { padding-block: 10px; color: var(--muted); font-size: 13px; font-weight: 600; background: #f7faf9 }
+.acoes-conta { display: flex; align-self: center; justify-content: flex-end; gap: 8px }
+.acoes-conta .neutro { min-height: 38px; padding-inline: 10px; font-size: 13px }
+.menu-conta {
+  position: absolute; top: calc(100% + 5px); right: 0; z-index: 20; width: 220px;
+  border-radius: 14px; border: 1px solid var(--line); background: white; padding: 5px;
+  box-shadow: 0 10px 28px #142c2824; max-height: 60vh; overflow-y: auto;
+}
+.menu-conta.acima { top: auto; bottom: calc(100% + 5px) }
+.menu-conta button { width: 100%; justify-content: start; padding-inline: 12px; font-weight: 500 }
+.menu-conta button:enabled:hover { background: #edf6f3 }
+.menu-conta hr { border-color: var(--line); margin: 3px }
+.menu-conta .excluir, .linha-documento .excluir { color: #a63822 }
+.menu-conta .excluir:enabled:hover { background: #fff1ed }
+@media (width < 1024px) {
+  .cabecalho-contas { display: none }
+  .linha-conta { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); padding: 16px; gap: 16px 8px }
+  .estado-conta { grid-area: 1 / 2; text-align: right }
+  .acoes-conta { grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid var(--line) }
+  .acoes-conta .neutro { min-height: 44px }
+  article.linha-conta + article { border-top: 6px solid #f5f7f6 }
+}
+
+.abas-aluno { display: flex; border-bottom: 1px solid var(--line) }
+.abas-aluno button { color: var(--muted); border-bottom: 3px solid transparent; border-radius: 0 }
+.abas-aluno button[aria-pressed=true] { color: var(--green); border-color: currentColor }
+.abas-aluno span { width: 26px; border-radius: 8px; background: #e1eeea; font-size: 12px }
+.seletor-documento {
+  cursor: pointer; padding: 24px 10px; text-align: center; overflow-wrap: anywhere;
+  justify-items: center; align-items: center; border: 1px dashed var(--green); border-radius: 12px; color: var(--green);
+}
+.seletor-documento:focus-within, .seletor-documento:hover { background: #edf6f3; outline: 2px solid var(--green) }
+.seletor-documento input { width: 1px; height: 1px; min-height: 0; padding: 0 }
+.linha-documento {
+  display: grid; gap: 12px; grid-template-columns: auto minmax(0,1fr) auto;
+  padding: 16px; border-top: 1px solid var(--line); align-items: center;
+}
+.linha-documento > svg { color: var(--green) }
+@media (max-width: 720px) {
+  .linha-documento { grid-template-columns: auto minmax(0,1fr) }
+  .linha-documento > .acoes { grid-column: 1 / -1 }
+  .linha-documento :is(a,button), .abas-aluno button { font-size: 13px; padding-inline: 7px }
+}

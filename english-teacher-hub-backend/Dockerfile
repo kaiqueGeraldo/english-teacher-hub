@@ -9,6 +9,7 @@ RUN ./mvnw -B -DskipTests package
 FROM eclipse-temurin:21-jre AS runtime
 WORKDIR /app
 COPY --from=build /build/target/*.jar /app/api.jar
+RUN mkdir -p /app/.data/storage && chown -R 10001:10001 /app/.data
 USER 10001:10001
 ARG PORT=8080
 EXPOSE ${PORT:-8080}

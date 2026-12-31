@@ -41,3 +41,5 @@ blob-report/
 .vscode/
 .DS_Store
 Thumbs.db
+
+.data/
